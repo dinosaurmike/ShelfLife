@@ -2253,36 +2253,29 @@ export async function _renderShareCanvas(format) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
+  const booksList = p.books || [];
   const wordsStr = fmtWords(p.totalWords);
-  let statFs = sq ? (denseSq ? 46 : 50) : 64;
-  const statBaseline = by + (sq ? (denseSq ? 50 : 64) : 92);
-  ctx.fillStyle = '#3d2b1f';
+  const uniqueAuthors = new Set(booksList.map(b => (b.author || '').trim()).filter(Boolean)).size;
+  const daysArr = booksList.map(b => Number(b.days) || 0).filter(d => d > 0);
+  const avgDaysStr = daysArr.length ? (daysArr.reduce((a, c) => a + c, 0) / daysArr.length).toFixed(1) + 'd/book' : '';
+  const statItems = [
+    (p.totalBooks || 0) + ' books',
+    wordsStr + ' words',
+    uniqueAuthors ? uniqueAuthors + ' authors' : '',
+    avgDaysStr
+  ].filter(Boolean);
+  const fullStatTxt = statItems.join('  ·  ');
+
+  let statFs = sq ? (denseSq ? 38 : 42) : 52;
+  const statBaseline = by + (sq ? (denseSq ? 50 : 62) : 88);
   ctx.font = "900 " + statFs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  const booksTxt = (p.totalBooks || 0) + ' books';
-  const wordsTxt = wordsStr + ' words';
-  ctx.textAlign = 'left';
-  let bw = ctx.measureText(booksTxt).width;
-  let wordsW = ctx.measureText(wordsTxt).width;
-  let dotW = ctx.measureText('  ·  ').width;
-  let totalW = bw + dotW + wordsW;
-  while (totalW > W - 120 && statFs > 24) {
+  while (ctx.measureText(fullStatTxt).width > W - 100 && statFs > 20) {
     statFs -= 2;
     ctx.font = "900 " + statFs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-    bw = ctx.measureText(booksTxt).width;
-    wordsW = ctx.measureText(wordsTxt).width;
-    dotW = ctx.measureText('  ·  ').width;
-    totalW = bw + dotW + wordsW;
   }
-  let sx = (W - totalW) / 2;
   ctx.fillStyle = '#3d2b1f';
-  ctx.fillText(booksTxt, sx, statBaseline);
-  sx += bw;
-  ctx.fillStyle = 'rgba(61,43,31,0.4)';
-  ctx.fillText('  ·  ', sx, statBaseline - 4);
-  sx += dotW;
-  ctx.fillStyle = '#3d2b1f';
-  ctx.fillText(wordsTxt, sx, statBaseline);
   ctx.textAlign = 'center';
+  ctx.fillText(fullStatTxt, W / 2, statBaseline);
 
   const hasChips = p.highlights && p.highlights.chips && p.highlights.chips.length;
   const wmAlpha = p.highlights && p.highlights.fullWatermark ? 0.95 : 0.45;
@@ -2353,10 +2346,46 @@ export async function _renderShareCanvas(format) {
       chy += chipGap;
     });
   } else {
-    /* proportional mood bar */
+    /* rich summary highlights + proportional mood bar */
+    const genreCounts = {};
+    const monthCounts = {};
+    let longestBook = null;
+    booksList.forEach(b => {
+      const g = (b.genre || '').trim();
+      if (g && g !== 'Unknown') genreCounts[g] = (genreCounts[g] || 0) + 1;
+      const m = (b.month || '').trim();
+      if (m) monthCounts[m] = (monthCounts[m] || 0) + 1;
+      if ((b.words || 0) > (longestBook?.words || 0)) longestBook = b;
+    });
+    const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
+    const peakMonth = Object.entries(monthCounts).sort((a, b) => b[1] - a[1])[0];
+    const crownedBook = p.crownedId ? booksList.find(b => b.id === p.crownedId) : null;
+
+    const miniHighlights = [];
+    if (topGenre) miniHighlights.push(`Top Genre: ${topGenre[0]} (${topGenre[1]})`);
+    if (peakMonth) miniHighlights.push(`Peak: ${peakMonth[0].slice(0, 3)} (${peakMonth[1]})`);
+    if (crownedBook) miniHighlights.push(`👑 ${crownedBook.title}`);
+    else if (longestBook && longestBook.words >= 100000) miniHighlights.push(`📚 Longest: ${fmtWords(longestBook.words)} words`);
+
     const totalForBar = p.totalBooks || 1;
-    const barW = W - 280, barX = 140, barH = sq ? 18 : 22;
-    const barY = Math.round((midTop + midBottom) / 2 - barH / 2);
+    const barW = W - 280, barX = 140, barH = sq ? 11 : 16;
+    let barY = Math.round((midTop + midBottom) / 2 - barH / 2);
+
+    if (miniHighlights.length) {
+      const hlTxt = miniHighlights.join('  ·  ');
+      let hlFs = sq ? 19 : 23;
+      ctx.font = "600 " + hlFs + "px 'DM Mono', monospace";
+      while (ctx.measureText(hlTxt).width > W - 110 && hlFs > 13) {
+        hlFs -= 1;
+        ctx.font = "600 " + hlFs + "px 'DM Mono', monospace";
+      }
+      const bandMid = (midTop + midBottom) / 2;
+      ctx.fillStyle = 'rgba(61,43,31,0.78)';
+      ctx.textAlign = 'center';
+      ctx.fillText(hlTxt, W / 2, Math.round(bandMid - (sq ? 4 : 8)));
+      barY = Math.round(bandMid + (sq ? 7 : 10));
+    }
+
     let curX = barX;
     ctx.save();
     this._roundRectPath(ctx, barX, barY, barW, barH, barH / 2);
