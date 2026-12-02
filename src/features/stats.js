@@ -2130,10 +2130,11 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
 
       const _stackGap = 4;
       const _minCy = ry + _iconR + 2;
+      const _step = _iconR * 2 + _stackGap;
+      let _startCy = sy - _iconR - (_icons.length - 1) * _step;
+      if (_startCy < _minCy) _startCy = _minCy;
       for (let k = 0; k < _icons.length; k++) {
-        let cy = sy - _iconR - k * (_iconR * 2 + _stackGap);
-        if (cy < _minCy) cy = _minCy + k * (_iconR * 2 + _stackGap);
-        drawSpineIcon(_icons[k], _cx, cy, _iconSize);
+        drawSpineIcon(_icons[k], _cx, _startCy + k * _step, _iconSize);
       }
 
       bx += sw + effGap;
@@ -2192,52 +2193,74 @@ export async function _renderShareCanvas(format) {
     ctx.fillRect(0, i, W, 1);
   }
 
-  const denseSq = format === 'square' && (p.books || []).length >= 50;
-  const topH = denseSq ? 148 : Math.round(H * 0.155);
-  const shelfTop = topH + (denseSq ? 14 : 24);
-  const bottomH = denseSq ? 224 : Math.round(H * 0.235);
-  const shelfH = H - shelfTop - bottomH - (denseSq ? 12 : 16);
+  const sq = format === 'square';
+  const denseSq = sq && (p.books || []).length >= 50;
+  const topH = sq ? (denseSq ? 142 : 156) : 196;
+  const shelfTop = topH + (sq ? 10 : 18);
+  const bottomH = sq ? (denseSq ? 252 : 264) : 340;
+  const shelfH = H - shelfTop - bottomH - (sq ? 14 : 20);
 
-  /* ---------- TOP : brand URL + name + year ---------- */
-  ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(139,99,67,0.9)';
-  ctx.font = "600 25px 'DM Mono', monospace";
+  /* ---------- TOP : left bookmark + editorial title, right QR ---------- */
+  const hdrMidY = Math.round(topH / 2) + 2;
+
+  /* Mini burgundy bookmark icon on the left */
+  const bmW = sq ? 42 : 50;
+  const bmH = sq ? 64 : 76;
+  const bmX = 70;
+  const bmY = Math.round(hdrMidY - bmH / 2);
   ctx.save();
-  const _wmTop = 'shelflife.love';
-  const _twL = ctx.measureText(_wmTop).width;
-  ctx.fillText(_wmTop, W / 2 - 12, Math.round(topH * 0.30));
-  ctx.fillStyle = '#F4ACB7';
-  ctx.fillText('♥', W / 2 + _twL / 2 + 2, Math.round(topH * 0.30));
-
-  /* thin underline flourish */
-  ctx.strokeStyle = 'rgba(139,99,67,0.35)';
-  ctx.lineWidth = 1.5;
+  ctx.shadowColor = 'rgba(61,43,31,0.16)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#8B2635';
   ctx.beginPath();
-  ctx.moveTo(W / 2 - _twL / 2 - 12, Math.round(topH * 0.30) + 10);
-  ctx.lineTo(W / 2 + _twL / 2 + 16, Math.round(topH * 0.30) + 10);
-  ctx.stroke();
+  ctx.moveTo(bmX + 6, bmY);
+  ctx.lineTo(bmX + bmW - 6, bmY);
+  ctx.quadraticCurveTo(bmX + bmW, bmY, bmX + bmW, bmY + 6);
+  ctx.lineTo(bmX + bmW, bmY + bmH);
+  ctx.lineTo(bmX + bmW / 2, bmY + bmH - 13);
+  ctx.lineTo(bmX, bmY + bmH);
+  ctx.lineTo(bmX, bmY + 6);
+  ctx.quadraticCurveTo(bmX, bmY, bmX + 6, bmY);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 
-  ctx.fillStyle = '#3d2b1f';
-  let _nameFs = format === 'square' ? 60 : 74;
-  ctx.font = "900 " + _nameFs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  const parts = (p.title || '').split(' Reading');
-  let namePart = parts[0] || 'My Reading';
-  while (ctx.measureText(namePart).width > W - 120 && _nameFs > 24) {
-    _nameFs -= 2;
-    ctx.font = "900 " + _nameFs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  }
-  if (ctx.measureText(namePart).width > W - 120) {
-    while (ctx.measureText(namePart + '…').width > W - 120 && namePart.length > 3) {
-      namePart = namePart.slice(0, -1);
-    }
-    namePart += '…';
-  }
-  ctx.fillText(namePart, W / 2, Math.round(topH * 0.62));
+  /* Tiny heart punch on bookmark */
+  ctx.save();
+  ctx.fillStyle = '#FAF8F5';
+  const hx = bmX + bmW / 2;
+  const hy = bmY + 15;
+  ctx.beginPath();
+  ctx.arc(hx - 2.6, hy, 2.8, 0, Math.PI * 2);
+  ctx.arc(hx + 2.6, hy, 2.8, 0, Math.PI * 2);
+  ctx.moveTo(hx - 5.2, hy + 1);
+  ctx.lineTo(hx, hy + 6.5);
+  ctx.lineTo(hx + 5.2, hy + 1);
+  ctx.fill();
+  ctx.restore();
 
-  ctx.fillStyle = 'rgba(61,43,31,0.55)';
-  ctx.font = "italic 700 " + (format === 'square' ? 34 : 40) + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  ctx.fillText('Reading', W / 2, Math.round(topH * 0.86));
+  /* Left-aligned eyebrow + editorial title */
+  const titleX = bmX + bmW + (sq ? 20 : 24);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(139,99,67,0.92)';
+  ctx.font = "600 " + (sq ? 15 : 18) + "px 'DM Mono', monospace";
+  const _eyebrow = 'SHELFLIFE.LOVE';
+  ctx.fillText(_eyebrow, titleX, hdrMidY - (sq ? 14 : 18));
+  const _ebW = ctx.measureText(_eyebrow).width;
+  ctx.fillStyle = '#E88D9C';
+  ctx.fillText(' ♥', titleX + _ebW + 2, hdrMidY - (sq ? 14 : 18));
+
+  const mainTitle = p.title || `My ${p.year || new Date().getFullYear()} Reading`;
+  let _titleFs = sq ? 46 : 56;
+  const maxTitleW = W - titleX - 210;
+  ctx.font = "900 " + _titleFs + "px 'Playfair Display', Georgia, serif";
+  while (ctx.measureText(mainTitle).width > maxTitleW && _titleFs > 26) {
+    _titleFs -= 2;
+    ctx.font = "900 " + _titleFs + "px 'Playfair Display', Georgia, serif";
+  }
+  ctx.fillStyle = '#3d2b1f';
+  ctx.fillText(mainTitle, titleX, hdrMidY + (sq ? 28 : 34));
 
   /* ---------- TOP-RIGHT : QR code linking to shelf ---------- */
   try {
@@ -2248,13 +2271,13 @@ export async function _renderShareCanvas(format) {
       qr.addData(shareUrl);
       qr.make();
       const count = qr.getModuleCount();
-      const qrSize = denseSq ? 82 : (format === 'square' ? 92 : 112);
-      const pad = 8;
+      const qrSize = sq ? (denseSq ? 78 : 84) : 104;
+      const pad = 7;
       const boxSize = qrSize + pad * 2;
       const qx = W - 70 - boxSize;
-      const qy = Math.max(18, Math.round((topH - boxSize) / 2) - 4);
+      const qy = Math.max(18, Math.round((topH - (boxSize + 15)) / 2));
       ctx.save();
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.fillStyle = 'rgba(255,255,255,0.94)';
       this._roundRectPath(ctx, qx, qy, boxSize, boxSize + 15, 10);
       ctx.fill();
       ctx.strokeStyle = 'rgba(61,43,31,0.14)';
@@ -2270,7 +2293,7 @@ export async function _renderShareCanvas(format) {
           }
         }
       }
-      ctx.fillStyle = 'rgba(139,99,67,0.85)';
+      ctx.fillStyle = 'rgba(139,99,67,0.88)';
       ctx.font = "700 9.5px 'DM Mono', monospace";
       ctx.textAlign = 'center';
       ctx.fillText('SCAN SHELF', qx + boxSize / 2, qy + boxSize + 9);
@@ -2283,57 +2306,58 @@ export async function _renderShareCanvas(format) {
   /* ---------- CENTER : bookshelf ---------- */
   this._drawShareShelf(ctx, p.books || [], 70, shelfTop, W - 140, shelfH, p.crownedId);
 
-  /* ---------- BOTTOM : stats + sentiment legend + achievement key ---------- */
-  const sq = format === 'square';
+  /* ---------- BOTTOM : 4-column stat grid + highlights + mood bar + key ---------- */
   const by = H - bottomH;
-  ctx.beginPath();
-  ctx.moveTo(120, by + 6);
-  ctx.lineTo(W - 120, by + 6);
-  ctx.strokeStyle = 'rgba(61,43,31,0.16)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
   const booksList = p.books || [];
   const wordsStr = fmtWords(p.totalWords);
   const uniqueAuthors = new Set(booksList.map(b => (b.author || '').trim()).filter(Boolean)).size;
   const daysArr = booksList.map(b => Number(b.days) || 0).filter(d => d > 0);
-  const avgDaysStr = daysArr.length ? (daysArr.reduce((a, c) => a + c, 0) / daysArr.length).toFixed(1) + 'd/book' : '';
-  const statItems = [
-    (p.totalBooks || 0) + ' books',
-    wordsStr + ' words',
-    uniqueAuthors ? uniqueAuthors + ' authors' : '',
-    avgDaysStr
-  ].filter(Boolean);
-  const fullStatTxt = statItems.join('  ·  ');
+  const avgDaysStr = daysArr.length ? (daysArr.reduce((a, c) => a + c, 0) / daysArr.length).toFixed(1) + 'd' : '—';
 
-  let statFs = sq ? (denseSq ? 38 : 42) : 52;
-  const statBaseline = by + (sq ? (denseSq ? 50 : 62) : 88);
-  ctx.font = "900 " + statFs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  while (ctx.measureText(fullStatTxt).width > W - 100 && statFs > 20) {
-    statFs -= 2;
-    ctx.font = "900 " + statFs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  }
-  ctx.fillStyle = '#3d2b1f';
+  const statCols = [
+    { val: String(p.totalBooks || 0), lbl: 'BOOKS' },
+    { val: wordsStr, lbl: 'WORDS' },
+    uniqueAuthors ? { val: String(uniqueAuthors), lbl: 'AUTHORS' } : null,
+    daysArr.length ? { val: avgDaysStr, lbl: 'AVG PACE' } : null
+  ].filter(Boolean);
+
+  const gridW = W - 140;
+  const colW = gridW / statCols.length;
+  const numY = by + (sq ? 44 : 58);
+  const lblY = numY + (sq ? 20 : 24);
   ctx.textAlign = 'center';
-  ctx.fillText(fullStatTxt, W / 2, statBaseline);
+  statCols.forEach((sc, idx) => {
+    const cx = 70 + colW * idx + colW / 2;
+    ctx.fillStyle = '#3d2b1f';
+    ctx.font = "900 " + (sq ? 38 : 48) + "px 'Playfair Display', Georgia, serif";
+    ctx.fillText(sc.val, cx, numY);
+    ctx.fillStyle = 'rgba(139,99,67,0.88)';
+    ctx.font = "600 " + (sq ? 12 : 14) + "px 'DM Mono', monospace";
+    ctx.fillText(sc.lbl, cx, lblY);
+    if (idx > 0) {
+      const divX = 70 + colW * idx;
+      ctx.beginPath();
+      ctx.moveTo(divX, numY - (sq ? 28 : 34));
+      ctx.lineTo(divX, lblY + 2);
+      ctx.strokeStyle = 'rgba(61,43,31,0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  });
 
   const hasChips = p.highlights && p.highlights.chips && p.highlights.chips.length;
-  const wmAlpha = p.highlights && p.highlights.fullWatermark ? 0.95 : 0.45;
   const legIcons = this._shareIcons || [];
 
   /* ---- bottom-anchored elements ---- */
-  const wmY = H - (sq ? (denseSq ? 30 : 38) : 48);
-  const iconLegCy = legIcons.length ? wmY - (sq ? (denseSq ? 38 : 44) : 54) : wmY;
-
-  /* sentiment colour legend */
+  const iconLegCy = H - (sq ? 26 : 36);
   const sentDefs = [['love', 'Loved', '#1c3f78'], ['like', 'Liked', '#1e5c3a'], ['mixed', 'Mixed', '#c89018'], ['dislike', 'Disliked', '#8c1a28']];
   const sentActive = sentDefs.filter(s => (p.sentCounts && p.sentCounts[s[0]]) > 0);
-  const sentLegCy = (legIcons.length ? iconLegCy : wmY) - (sq ? (denseSq ? 36 : 42) : 52);
+  const sentLegCy = (legIcons.length ? iconLegCy - (sq ? 34 : 44) : H - (sq ? 32 : 44));
 
   if (sentActive.length) {
-    const swW = sq ? 30 : 38, swH = sq ? 16 : 20, swGap = sq ? 9 : 11;
+    const swW = sq ? 26 : 34, swH = sq ? 14 : 18, swGap = sq ? 8 : 10;
     let itemGap = sq ? 26 : 34;
-    let sFont = sq ? 22 : 27;
+    let sFont = sq ? 20 : 25;
     const labelOf = s => s[1] + '  ' + (p.sentCounts[s[0]] || 0);
     const measureRow = (fpx, ig) => {
       ctx.font = "600 " + fpx + "px 'DM Mono', monospace";
@@ -2353,21 +2377,21 @@ export async function _renderShareCanvas(format) {
       ctx.fillStyle = s[2];
       this._roundRectPath(ctx, lx, sentLegCy - swH / 2, swW, swH, 4);
       ctx.fill();
-      ctx.fillStyle = 'rgba(61,43,31,0.7)';
+      ctx.fillStyle = 'rgba(61,43,31,0.75)';
       ctx.fillText(labelOf(s), lx + swW + swGap, sentLegCy + 1);
       lx += swW + swGap + ctx.measureText(labelOf(s)).width + itemGap;
     });
     ctx.textBaseline = 'alphabetic';
   }
 
-  /* middle band : wrapped chips OR a proportional mood bar */
+  /* middle band : wrapped chips OR highlight pill + proportional mood bar */
   ctx.textAlign = 'center';
-  const midTop = statBaseline + (sq ? 16 : 24);
-  const midBottom = sentLegCy - (sq ? 26 : 34);
+  const midTop = lblY + (sq ? 14 : 22);
+  const midBottom = sentLegCy - (sq ? 20 : 28);
 
   if (hasChips) {
-    ctx.font = "500 " + (sq ? 23 : 27) + "px 'DM Mono', monospace";
-    const chipGap = sq ? 44 : 58;
+    ctx.font = "500 " + (sq ? 22 : 26) + "px 'DM Mono', monospace";
+    const chipGap = sq ? 42 : 54;
     const maxChips = Math.max(1, Math.floor((midBottom - midTop) / chipGap));
     const chips = p.highlights.chips.slice(0, Math.min(4, maxChips));
     let chy = midTop + chipGap * 0.6;
@@ -2378,7 +2402,7 @@ export async function _renderShareCanvas(format) {
       const tw = ctx.measureText(t).width + 56;
       const chx = (W - tw) / 2;
       ctx.fillStyle = 'rgba(61,43,31,0.07)';
-      this._roundRectPath(ctx, chx, chy - 32, tw, 46, 23);
+      this._roundRectPath(ctx, chx, chy - 30, tw, 42, 21);
       ctx.fill();
       ctx.fillStyle = 'rgba(61,43,31,0.82)';
       ctx.textAlign = 'center';
@@ -2386,7 +2410,6 @@ export async function _renderShareCanvas(format) {
       chy += chipGap;
     });
   } else {
-    /* rich summary highlights + proportional mood bar */
     const genreCounts = {};
     const monthCounts = {};
     let longestBook = null;
@@ -2408,22 +2431,30 @@ export async function _renderShareCanvas(format) {
     else if (longestBook && longestBook.words >= 100000) miniHighlights.push(`📚 Longest: ${fmtWords(longestBook.words)} words`);
 
     const totalForBar = p.totalBooks || 1;
-    const barW = W - 280, barX = 140, barH = sq ? 11 : 16;
-    let barY = Math.round((midTop + midBottom) / 2 - barH / 2);
+    const barW = W - 220, barX = 110, barH = sq ? 12 : 16;
+    const bandMid = (midTop + midBottom) / 2;
+    let barY = Math.round(bandMid - barH / 2);
 
     if (miniHighlights.length) {
       const hlTxt = miniHighlights.join('  ·  ');
-      let hlFs = sq ? 19 : 23;
+      let hlFs = sq ? 17 : 21;
       ctx.font = "600 " + hlFs + "px 'DM Mono', monospace";
-      while (ctx.measureText(hlTxt).width > W - 110 && hlFs > 13) {
+      while (ctx.measureText(hlTxt).width > W - 160 && hlFs > 12) {
         hlFs -= 1;
         ctx.font = "600 " + hlFs + "px 'DM Mono', monospace";
       }
-      const bandMid = (midTop + midBottom) / 2;
-      ctx.fillStyle = 'rgba(61,43,31,0.78)';
+      const pillW = Math.min(W - 120, ctx.measureText(hlTxt).width + 44);
+      const pillH = sq ? 34 : 42;
+      const pillY = Math.round(midTop + 2);
+      ctx.fillStyle = 'rgba(61,43,31,0.06)';
+      this._roundRectPath(ctx, (W - pillW) / 2, pillY, pillW, pillH, pillH / 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(61,43,31,0.82)';
       ctx.textAlign = 'center';
-      ctx.fillText(hlTxt, W / 2, Math.round(bandMid - (sq ? 4 : 8)));
-      barY = Math.round(bandMid + (sq ? 7 : 10));
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hlTxt, W / 2, pillY + pillH / 2 + 1);
+      ctx.textBaseline = 'alphabetic';
+      barY = pillY + pillH + (sq ? 14 : 20);
     }
 
     let curX = barX;
@@ -2448,8 +2479,8 @@ export async function _renderShareCanvas(format) {
   /* single-row achievement icon key */
   if (legIcons.length) {
     const shortLbl = { '👑': 'Book of Year', '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
-    let colGap = sq ? 30 : 38;
-    let fontPx = sq ? 20 : 23;
+    let colGap = sq ? 28 : 36;
+    let fontPx = sq ? 18 : 22;
     const emFont = (px) => px + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',serif";
     const txFont = (px) => "500 " + px + "px 'DM Mono', monospace";
     const itemW = (it, px) => {
@@ -2460,7 +2491,7 @@ export async function _renderShareCanvas(format) {
     };
     let widths = legIcons.map(it => itemW(it, fontPx));
     let rowW = widths.reduce((a, c) => a + c, 0) + colGap * (legIcons.length - 1);
-    while (rowW > W - 70 && fontPx > 14) {
+    while (rowW > W - 70 && fontPx > 13) {
       fontPx -= 1;
       if (colGap > 14) colGap -= 2;
       widths = legIcons.map(it => itemW(it, fontPx));
@@ -2481,16 +2512,6 @@ export async function _renderShareCanvas(format) {
     });
     ctx.textBaseline = 'alphabetic';
   }
-
-  /* watermark with pastel pink heart */
-  ctx.textAlign = 'center';
-  ctx.font = "600 " + (sq ? 24 : 26) + "px 'DM Mono', monospace";
-  const wmFull = (p.highlights && p.highlights.fullWatermark ? 'Track your reading  ·  ' : '') + 'shelflife.love';
-  const _wmWidth = ctx.measureText(wmFull).width;
-  ctx.fillStyle = 'rgba(139,99,67,' + wmAlpha + ')';
-  ctx.fillText(wmFull, W / 2 - 12, wmY);
-  ctx.fillStyle = '#F4ACB7';
-  ctx.fillText('♥', W / 2 + _wmWidth / 2 + 2, wmY);
 
   return canvas;
 }
