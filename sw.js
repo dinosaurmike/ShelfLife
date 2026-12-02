@@ -1,5 +1,5 @@
 // ShelfLife: PWA Service Worker
-const CACHE_NAME = 'notetoshelf-pwa-v2.8.0';
+const CACHE_NAME = 'notetoshelf-pwa-v2.8.1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

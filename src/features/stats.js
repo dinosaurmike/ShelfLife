@@ -1812,8 +1812,7 @@ export function _sharePayload() {
   const totalWords = books.reduce((s, b) => s + (b.words || 0), 0);
   const sentCounts = { love: 0, like: 0, mixed: 0, dislike: 0 };
   books.forEach(b => { if (sentCounts.hasOwnProperty(b.sentiment)) sentCounts[b.sentiment]++; });
-  const name = this.shareDisplayName ? this.shareDisplayName() : '';
-  const title = (name ? name + "’s " + year + ' Reading' : 'My ' + year + ' Reading');
+  const title = `My ${year} Reading`;
   const crowned = books.find(b => b.bookOfYear && Number(b.bookOfYear) === Number(year));
   return { books, year, totalBooks, totalWords, sentCounts, title, highlights: this._shareHighlights, crownedId: crowned?.id || null };
 }
@@ -2239,6 +2238,47 @@ export async function _renderShareCanvas(format) {
   ctx.fillStyle = 'rgba(61,43,31,0.55)';
   ctx.font = "italic 700 " + (format === 'square' ? 34 : 40) + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
   ctx.fillText('Reading', W / 2, Math.round(topH * 0.86));
+
+  /* ---------- TOP-RIGHT : QR code linking to shelf ---------- */
+  try {
+    const qrFn = (typeof window !== 'undefined' && window.qrcode) ? window.qrcode : (typeof qrcode !== 'undefined' ? qrcode : null);
+    if (qrFn) {
+      const shareUrl = (typeof this._shareLink === 'function' ? this._shareLink() : 'https://shelflife.love/') || 'https://shelflife.love/';
+      const qr = qrFn(0, 'M');
+      qr.addData(shareUrl);
+      qr.make();
+      const count = qr.getModuleCount();
+      const qrSize = denseSq ? 82 : (format === 'square' ? 92 : 112);
+      const pad = 8;
+      const boxSize = qrSize + pad * 2;
+      const qx = W - 70 - boxSize;
+      const qy = Math.max(18, Math.round((topH - boxSize) / 2) - 4);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      this._roundRectPath(ctx, qx, qy, boxSize, boxSize + 15, 10);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(61,43,31,0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const cell = qrSize / count;
+      ctx.fillStyle = '#3d2b1f';
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) {
+            ctx.fillRect(qx + pad + c * cell, qy + pad + r * cell, Math.ceil(cell), Math.ceil(cell));
+          }
+        }
+      }
+      ctx.fillStyle = 'rgba(139,99,67,0.85)';
+      ctx.font = "700 9.5px 'DM Mono', monospace";
+      ctx.textAlign = 'center';
+      ctx.fillText('SCAN SHELF', qx + boxSize / 2, qy + boxSize + 9);
+      ctx.restore();
+    }
+  } catch (qrErr) {
+    console.warn('[Share Canvas] QR render skipped:', qrErr);
+  }
 
   /* ---------- CENTER : bookshelf ---------- */
   this._drawShareShelf(ctx, p.books || [], 70, shelfTop, W - 140, shelfH, p.crownedId);
