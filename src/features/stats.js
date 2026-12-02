@@ -1924,7 +1924,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     rows = n <= 14 ? 1 : n <= 28 ? 2 : 3;
   }
   const perRow = Math.max(1, Math.ceil(n / Math.max(1, rows)));
-  const PLANK = 26;
+  const PLANK = rows >= 4 ? 20 : 26;
   const rowH = h / Math.max(1, rows);
   const bookAreaH = rowH - PLANK;
   const maxDays = Math.max(...books.map(b => b.days || 5), 1);
@@ -2046,7 +2046,8 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       const gi = r * perRow + i;
       const sw = swList[i] || 14;
       const t = Math.sqrt((b.days || 5)) / Math.sqrt(maxDays);
-      const sh = Math.round(bookAreaH * (0.5 + 0.5 * Math.min(1, t)));
+      const minShRatio = rows >= 4 ? 0.62 : 0.5;
+      const sh = Math.round(bookAreaH * (minShRatio + (1 - minShRatio) * Math.min(1, t)));
       const sy = plankY - sh;
       const c = col(b.sentiment || 'mixed', gi);
       const g = ctx.createLinearGradient(bx, 0, bx + sw, 0);
@@ -2192,10 +2193,11 @@ export async function _renderShareCanvas(format) {
     ctx.fillRect(0, i, W, 1);
   }
 
-  const topH = Math.round(H * 0.155);
-  const shelfTop = topH + 24;
-  const bottomH = Math.round(H * 0.235);
-  const shelfH = H - shelfTop - bottomH - 16;
+  const denseSq = format === 'square' && (p.books || []).length >= 50;
+  const topH = denseSq ? 148 : Math.round(H * 0.155);
+  const shelfTop = topH + (denseSq ? 14 : 24);
+  const bottomH = denseSq ? 224 : Math.round(H * 0.235);
+  const shelfH = H - shelfTop - bottomH - (denseSq ? 12 : 16);
 
   /* ---------- TOP : brand URL + name + year ---------- */
   ctx.textAlign = 'center';
@@ -2252,8 +2254,8 @@ export async function _renderShareCanvas(format) {
   ctx.stroke();
 
   const wordsStr = fmtWords(p.totalWords);
-  let statFs = sq ? 50 : 64;
-  const statBaseline = by + (sq ? 64 : 92);
+  let statFs = sq ? (denseSq ? 46 : 50) : 64;
+  const statBaseline = by + (sq ? (denseSq ? 50 : 64) : 92);
   ctx.fillStyle = '#3d2b1f';
   ctx.font = "900 " + statFs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
   const booksTxt = (p.totalBooks || 0) + ' books';
@@ -2287,13 +2289,13 @@ export async function _renderShareCanvas(format) {
   const legIcons = this._shareIcons || [];
 
   /* ---- bottom-anchored elements ---- */
-  const wmY = H - (sq ? 38 : 48);
-  const iconLegCy = legIcons.length ? wmY - (sq ? 44 : 54) : wmY;
+  const wmY = H - (sq ? (denseSq ? 30 : 38) : 48);
+  const iconLegCy = legIcons.length ? wmY - (sq ? (denseSq ? 38 : 44) : 54) : wmY;
 
   /* sentiment colour legend */
   const sentDefs = [['love', 'Loved', '#1c3f78'], ['like', 'Liked', '#1e5c3a'], ['mixed', 'Mixed', '#c89018'], ['dislike', 'Disliked', '#8c1a28']];
   const sentActive = sentDefs.filter(s => (p.sentCounts && p.sentCounts[s[0]]) > 0);
-  const sentLegCy = (legIcons.length ? iconLegCy : wmY) - (sq ? 42 : 52);
+  const sentLegCy = (legIcons.length ? iconLegCy : wmY) - (sq ? (denseSq ? 36 : 42) : 52);
 
   if (sentActive.length) {
     const swW = sq ? 30 : 38, swH = sq ? 16 : 20, swGap = sq ? 9 : 11;
