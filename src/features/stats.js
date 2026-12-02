@@ -1923,10 +1923,10 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     rows = n <= 14 ? 1 : n <= 28 ? 2 : 3;
   }
   const perRow = Math.max(1, Math.ceil(n / Math.max(1, rows)));
-  const PLANK = rows >= 4 ? 18 : 24;
+  const PLANK = rows >= 4 ? 22 : 26;
   const rowH = h / Math.max(1, rows);
   const bookAreaH = rowH - PLANK;
-  const topGap = rows >= 4 ? 32 : 36;
+  const topGap = rows >= 4 ? 30 : 34;
   const effBookAreaH = Math.max(40, bookAreaH - topGap);
   const maxDays = Math.max(...books.map(b => b.days || 5), 1);
   const maxWords = Math.max(...books.map(b => b.words || 1), 1);
@@ -2042,10 +2042,17 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     }
 
     let bx = x;
+    const monthMarkers = [];
+    let lastMarkedMonth = '';
 
     rowBooks.forEach((b, i) => {
       const gi = r * perRow + i;
       const sw = swList[i] || 14;
+      const bm = (b.month || '').trim();
+      if (bm && bm !== lastMarkedMonth) {
+        monthMarkers.push({ label: bm.slice(0, 3).toUpperCase(), x: bx });
+        lastMarkedMonth = bm;
+      }
       const t = Math.sqrt((b.days || 5)) / Math.sqrt(maxDays);
       const minShRatio = rows >= 4 ? 0.62 : 0.5;
       const sh = Math.round(effBookAreaH * (minShRatio + (1 - minShRatio) * Math.min(1, t)));
@@ -2178,6 +2185,27 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     ctx.fillRect(x - 6, plankY, w + 12, PLANK);
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.fillRect(x - 6, plankY, w + 12, 2);
+
+    /* month markers engraved on the plank */
+    if (monthMarkers.length) {
+      ctx.save();
+      ctx.font = "700 10.5px 'DM Mono', monospace";
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      let lastLabelRight = -Infinity;
+      monthMarkers.forEach(mm => {
+        const tw = ctx.measureText(mm.label).width;
+        const lx = Math.min(x + w - tw - 4, Math.max(x + 2, mm.x));
+        if (lx >= lastLabelRight + 10) {
+          ctx.fillStyle = 'rgba(30,15,5,0.38)';
+          ctx.fillText(mm.label, lx + 0.5, plankY + PLANK / 2 + 1.5);
+          ctx.fillStyle = 'rgba(252,243,227,0.92)';
+          ctx.fillText(mm.label, lx, plankY + PLANK / 2 + 0.5);
+          lastLabelRight = lx + tw;
+        }
+      });
+      ctx.restore();
+    }
   }
 
   this._shareIcons = [];
@@ -2224,12 +2252,16 @@ export async function _renderShareCanvas(format) {
 
   const sq = format === 'square';
   const denseSq = sq && (p.books || []).length >= 50;
-  const topH = sq ? (denseSq ? 142 : 156) : 196;
-  const shelfTop = topH + (sq ? 10 : 18);
-  const bottomH = sq ? (denseSq ? 278 : 288) : 365;
-  const shelfH = H - shelfTop - bottomH - (sq ? 14 : 20);
+  const topH = sq ? (denseSq ? 136 : 148) : 190;
+  const shelfTop = topH + (sq ? 8 : 16);
+  const bottomH = sq ? (denseSq ? 242 : 254) : 330;
+  const shelfH = H - shelfTop - bottomH - (sq ? 12 : 18);
 
-  /* ---------- TOP : left bookmark + editorial title, right QR ---------- */
+  const booksList = p.books || [];
+  const wordsStr = fmtWords(p.totalWords);
+  const uniqueAuthors = new Set(booksList.map(b => (b.author || '').trim()).filter(Boolean)).size;
+
+  /* ---------- TOP : left bookmark + editorial title, mid KPIs, right QR ---------- */
   const hdrMidY = Math.round(topH / 2) + 2;
 
   /* Mini burgundy bookmark icon on the left */
@@ -2255,23 +2287,24 @@ export async function _renderShareCanvas(format) {
   ctx.fill();
   ctx.restore();
 
-  /* Tiny heart punch + open book cutout on bookmark */
+  /* Smooth bezier heart punch (no arc seam artifact) + open book cutout */
   ctx.save();
   ctx.fillStyle = '#FAF8F5';
   const hx = bmX + bmW / 2;
-  const hy = bmY + 12;
+  const hy = bmY + 13;
   ctx.beginPath();
-  ctx.arc(hx - 2.4, hy, 2.5, 0, Math.PI * 2);
-  ctx.arc(hx + 2.4, hy, 2.5, 0, Math.PI * 2);
-  ctx.moveTo(hx - 4.8, hy + 0.8);
-  ctx.lineTo(hx, hy + 5.8);
-  ctx.lineTo(hx + 4.8, hy + 0.8);
+  ctx.moveTo(hx, hy + 5.6);
+  ctx.bezierCurveTo(hx - 2.6, hy + 3.4, hx - 5.4, hy + 1.4, hx - 5.2, hy - 1.2);
+  ctx.bezierCurveTo(hx - 5.0, hy - 3.6, hx - 1.8, hy - 4.0, hx, hy - 1.6);
+  ctx.bezierCurveTo(hx + 1.8, hy - 4.0, hx + 5.0, hy - 3.6, hx + 5.2, hy - 1.2);
+  ctx.bezierCurveTo(hx + 5.4, hy + 1.4, hx + 2.6, hy + 3.4, hx, hy + 5.6);
+  ctx.closePath();
   ctx.fill();
 
   /* Open book cutout */
   const bxMid = bmX + bmW / 2;
-  const byTop = bmY + (sq ? 26 : 31);
-  const byBot = bmY + (sq ? 40 : 48);
+  const byTop = bmY + (sq ? 27 : 32);
+  const byBot = bmY + (sq ? 41 : 49);
   const bwHalf = sq ? 11 : 13.5;
   ctx.beginPath();
   ctx.moveTo(bxMid - bwHalf, byTop);
@@ -2285,26 +2318,59 @@ export async function _renderShareCanvas(format) {
   ctx.restore();
 
   /* Left-aligned eyebrow + editorial title */
-  const titleX = bmX + bmW + (sq ? 20 : 24);
+  const titleX = bmX + bmW + (sq ? 18 : 22);
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(139,99,67,0.92)';
-  ctx.font = "600 " + (sq ? 15 : 18) + "px 'DM Mono', monospace";
+  ctx.font = "600 " + (sq ? 14 : 17) + "px 'DM Mono', monospace";
   const _eyebrow = 'SHELFLIFE.LOVE';
-  ctx.fillText(_eyebrow, titleX, hdrMidY - (sq ? 14 : 18));
+  ctx.fillText(_eyebrow, titleX, hdrMidY - (sq ? 13 : 17));
   const _ebW = ctx.measureText(_eyebrow).width;
   ctx.fillStyle = '#E88D9C';
-  ctx.fillText(' ♥', titleX + _ebW + 2, hdrMidY - (sq ? 14 : 18));
+  ctx.fillText(' ♥', titleX + _ebW + 2, hdrMidY - (sq ? 13 : 17));
 
   const mainTitle = p.title || `My ${p.year || new Date().getFullYear()} Reading`;
-  let _titleFs = sq ? 46 : 56;
-  const maxTitleW = W - titleX - 210;
+  let _titleFs = sq ? 40 : 48;
+  const qrReserve = sq ? 128 : 154;
+  const maxTitleW = sq ? 350 : 380;
   ctx.font = "900 " + _titleFs + "px 'Playfair Display', Georgia, serif";
-  while (ctx.measureText(mainTitle).width > maxTitleW && _titleFs > 26) {
+  while (ctx.measureText(mainTitle).width > maxTitleW && _titleFs > 24) {
     _titleFs -= 2;
     ctx.font = "900 " + _titleFs + "px 'Playfair Display', Georgia, serif";
   }
   ctx.fillStyle = '#3d2b1f';
-  ctx.fillText(mainTitle, titleX, hdrMidY + (sq ? 28 : 34));
+  ctx.fillText(mainTitle, titleX, hdrMidY + (sq ? 25 : 31));
+  const titleEndX = titleX + ctx.measureText(mainTitle).width;
+
+  /* Top-header KPIs: BOOKS READ | WORDS | AUTHORS */
+  const kpiAreaLeft = Math.max(titleEndX + 26, 495);
+  const kpiAreaRight = W - 70 - qrReserve;
+  const topKpis = [
+    { val: String(p.totalBooks || 0), lbl: 'BOOKS READ' },
+    { val: wordsStr, lbl: 'WORDS' },
+    { val: String(uniqueAuthors || 0), lbl: 'AUTHORS' }
+  ];
+  if (kpiAreaRight - kpiAreaLeft >= 240) {
+    const kColW = (kpiAreaRight - kpiAreaLeft) / topKpis.length;
+    ctx.textAlign = 'center';
+    topKpis.forEach((kp, ki) => {
+      const kcx = kpiAreaLeft + kColW * ki + kColW / 2;
+      ctx.fillStyle = '#3d2b1f';
+      ctx.font = "900 " + (sq ? 28 : 34) + "px 'Playfair Display', Georgia, serif";
+      ctx.fillText(kp.val, kcx, hdrMidY + (sq ? 4 : 6));
+      ctx.fillStyle = 'rgba(139,99,67,0.88)';
+      ctx.font = "600 " + (sq ? 10 : 11.5) + "px 'DM Mono', monospace";
+      ctx.fillText(kp.lbl, kcx, hdrMidY + (sq ? 22 : 26));
+      if (ki > 0) {
+        const divX = kpiAreaLeft + kColW * ki;
+        ctx.beginPath();
+        ctx.moveTo(divX, hdrMidY - (sq ? 18 : 22));
+        ctx.lineTo(divX, hdrMidY + (sq ? 24 : 28));
+        ctx.strokeStyle = 'rgba(61,43,31,0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    });
+  }
 
   /* ---------- TOP-RIGHT : QR code linking to shelf ---------- */
   try {
@@ -2355,13 +2421,10 @@ export async function _renderShareCanvas(format) {
   /* ---------- CENTER : bookshelf ---------- */
   this._drawShareShelf(ctx, p.books || [], 70, shelfTop, W - 140, shelfH, p.crownedId);
 
-  /* ---------- BOTTOM : 2x4 bento stat grid + highlights + mood bar + stacked legends ---------- */
+  /* ---------- BOTTOM : 5-column secondary stats + highlights + mood bar + stacked 2-column legends ---------- */
   const by = H - bottomH;
-  const booksList = p.books || [];
-  const wordsStr = fmtWords(p.totalWords);
   const totalPages = booksList.reduce((s, b) => s + (Number(b.pages) || Math.round((Number(b.words) || 0) / 275)), 0);
   const pagesStr = totalPages >= 1000 ? (totalPages / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(totalPages);
-  const uniqueAuthors = new Set(booksList.map(b => (b.author || '').trim()).filter(Boolean)).size;
   const daysArr = booksList.map(b => Number(b.days) || 0).filter(d => d > 0);
   const totalDays = daysArr.reduce((a, c) => a + c, 0);
   const avgDaysStr = daysArr.length ? (totalDays / daysArr.length).toFixed(1) + 'd' : '0d';
@@ -2384,13 +2447,8 @@ export async function _renderShareCanvas(format) {
   const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
   const peakMonth = Object.entries(monthCounts).sort((a, b) => b[1] - a[1])[0];
 
-  const row1Cols = [
-    { val: String(p.totalBooks || 0), lbl: 'BOOKS' },
-    { val: wordsStr, lbl: 'WORDS' },
+  const statCols = [
     { val: pagesStr, lbl: 'EST. PAGES' },
-    { val: String(uniqueAuthors || 0), lbl: 'AUTHORS' }
-  ];
-  const row2Cols = [
     { val: avgDaysStr, lbl: 'AVG PACE' },
     { val: wpdStr, lbl: 'SPEED' },
     { val: topGenre ? `${topGenre[0]} (${topGenre[1]})` : '—', lbl: 'TOP GENRE' },
@@ -2398,76 +2456,82 @@ export async function _renderShareCanvas(format) {
   ];
 
   const gridW = W - 120;
-  const drawStatRow = (cols, numY, valFs, lblFs) => {
-    const colW = gridW / cols.length;
-    const lblY = numY + (sq ? 17 : 21);
-    ctx.textAlign = 'center';
-    cols.forEach((sc, idx) => {
-      const cx = 60 + colW * idx + colW / 2;
-      let f = valFs;
+  const colW = gridW / statCols.length;
+  const numY = by + (sq ? 38 : 52);
+  const lblY = numY + (sq ? 18 : 22);
+  ctx.textAlign = 'center';
+  statCols.forEach((sc, idx) => {
+    const cx = 60 + colW * idx + colW / 2;
+    let f = sq ? 28 : 36;
+    ctx.font = "900 " + f + "px 'Playfair Display', Georgia, serif";
+    while (ctx.measureText(sc.val).width > colW - 14 && f > 15) {
+      f -= 2;
       ctx.font = "900 " + f + "px 'Playfair Display', Georgia, serif";
-      while (ctx.measureText(sc.val).width > colW - 18 && f > 16) {
-        f -= 2;
-        ctx.font = "900 " + f + "px 'Playfair Display', Georgia, serif";
-      }
-      ctx.fillStyle = '#3d2b1f';
-      ctx.fillText(sc.val, cx, numY);
-      ctx.fillStyle = 'rgba(139,99,67,0.88)';
-      ctx.font = "600 " + lblFs + "px 'DM Mono', monospace";
-      ctx.fillText(sc.lbl, cx, lblY);
-      if (idx > 0) {
-        const divX = 60 + colW * idx;
-        ctx.beginPath();
-        ctx.moveTo(divX, numY - (sq ? 22 : 28));
-        ctx.lineTo(divX, lblY + 2);
-        ctx.strokeStyle = 'rgba(61,43,31,0.12)';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
-    });
-    return lblY;
-  };
-
-  const r1NumY = by + (sq ? 36 : 50);
-  drawStatRow(row1Cols, r1NumY, sq ? 32 : 42, sq ? 11 : 13);
-  const r2NumY = r1NumY + (sq ? 56 : 72);
-  const lblY = drawStatRow(row2Cols, r2NumY, sq ? 26 : 34, sq ? 11 : 13);
+    }
+    ctx.fillStyle = '#3d2b1f';
+    ctx.fillText(sc.val, cx, numY);
+    ctx.fillStyle = 'rgba(139,99,67,0.88)';
+    ctx.font = "600 " + (sq ? 11 : 13) + "px 'DM Mono', monospace";
+    ctx.fillText(sc.lbl, cx, lblY);
+    if (idx > 0) {
+      const divX = 60 + colW * idx;
+      ctx.beginPath();
+      ctx.moveTo(divX, numY - (sq ? 22 : 28));
+      ctx.lineTo(divX, lblY + 2);
+      ctx.strokeStyle = 'rgba(61,43,31,0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  });
 
   const hasChips = p.highlights && p.highlights.chips && p.highlights.chips.length;
   const legIcons = (this._shareIcons || []).filter(it => it[0] !== '👑');
-
-  /* ---- bottom-anchored stacked legends ---- */
-  const iconLegCy = H - (sq ? 20 : 28);
   const sentDefs = [['love', 'Loved', '#1c3f78'], ['like', 'Liked', '#1e5c3a'], ['mixed', 'Mixed', '#c89018'], ['dislike', 'Disliked', '#8c1a28']];
   const sentActive = sentDefs.filter(s => (p.sentCounts && p.sentCounts[s[0]]) > 0);
-  const sentLegCy = (legIcons.length ? iconLegCy - (sq ? 26 : 34) : H - (sq ? 24 : 34));
+
+  /* ---- bottom stacked 2-column legends (Left: 2x2 Sentiment, Right: Stacked Icons) ---- */
+  const legendTopY = H - (sq ? 66 : 86);
+  const legendRowGap = sq ? 26 : 34;
 
   if (sentActive.length) {
-    const swW = sq ? 26 : 34, swH = sq ? 14 : 18, swGap = sq ? 8 : 10;
-    let itemGap = sq ? 26 : 34;
-    let sFont = sq ? 20 : 25;
-    const labelOf = s => s[1] + '  ' + (p.sentCounts[s[0]] || 0);
-    const measureRow = (fpx, ig) => {
-      ctx.font = "600 " + fpx + "px 'DM Mono', monospace";
-      return sentActive.reduce((a, s) => a + swW + swGap + ctx.measureText(labelOf(s)).width, 0) + ig * (sentActive.length - 1);
-    };
-    let rowW = measureRow(sFont, itemGap);
-    while (rowW > W - 80 && sFont > 14) {
-      sFont -= 1;
-      if (itemGap > 14) itemGap -= 2;
-      rowW = measureRow(sFont, itemGap);
-    }
+    const swW = sq ? 22 : 28, swH = sq ? 12 : 16, swGap = sq ? 8 : 10;
+    const sFont = sq ? 17 : 21;
     ctx.font = "600 " + sFont + "px 'DM Mono', monospace";
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    let lx = (W - rowW) / 2;
-    sentActive.forEach(s => {
+    const leftBaseX = legIcons.length ? 84 : Math.round(W / 2 - 190);
+    const col2Off = sq ? 185 : 220;
+    sentActive.forEach((s, si) => {
+      const colIdx = si % 2;
+      const rowIdx = Math.floor(si / 2);
+      const lx = leftBaseX + colIdx * col2Off;
+      const ly = legendTopY + rowIdx * legendRowGap;
       ctx.fillStyle = s[2];
-      this._roundRectPath(ctx, lx, sentLegCy - swH / 2, swW, swH, 4);
+      this._roundRectPath(ctx, lx, ly - swH / 2, swW, swH, 3);
       ctx.fill();
-      ctx.fillStyle = 'rgba(61,43,31,0.75)';
-      ctx.fillText(labelOf(s), lx + swW + swGap, sentLegCy + 1);
-      lx += swW + swGap + ctx.measureText(labelOf(s)).width + itemGap;
+      ctx.fillStyle = 'rgba(61,43,31,0.78)';
+      ctx.fillText(`${s[1]} ${p.sentCounts[s[0]] || 0}`, lx + swW + swGap, ly + 1);
+    });
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  if (legIcons.length) {
+    const shortLbl = { '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
+    const fontPx = sq ? 17 : 21;
+    const emFont = fontPx + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',serif";
+    const txFont = "500 " + fontPx + "px 'DM Mono', monospace";
+    const rightColX = W - (sq ? 330 : 390);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    legIcons.slice(0, 3).forEach((it, ci) => {
+      const ly = legendTopY + ci * (legIcons.length >= 3 ? (sq ? 20 : 25) : legendRowGap);
+      ctx.font = emFont;
+      ctx.fillStyle = 'rgba(61,43,31,0.85)';
+      ctx.fillText(it[0], rightColX, ly);
+      const ew = ctx.measureText(it[0]).width;
+      ctx.font = txFont;
+      ctx.fillStyle = 'rgba(61,43,31,0.68)';
+      ctx.fillText(shortLbl[it[0]] || it[1], rightColX + ew + 8, ly + 1);
     });
     ctx.textBaseline = 'alphabetic';
   }
@@ -2475,7 +2539,7 @@ export async function _renderShareCanvas(format) {
   /* middle band : wrapped chips OR highlight pill + proportional mood bar */
   ctx.textAlign = 'center';
   const midTop = lblY + (sq ? 14 : 22);
-  const midBottom = sentLegCy - (sq ? 20 : 28);
+  const midBottom = legendTopY - (sq ? 20 : 26);
 
   if (hasChips) {
     ctx.font = "500 " + (sq ? 22 : 26) + "px 'DM Mono', monospace";
@@ -2548,43 +2612,6 @@ export async function _renderShareCanvas(format) {
     ctx.strokeStyle = 'rgba(61,43,31,0.12)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
-  }
-
-  /* single-row achievement icon key */
-  if (legIcons.length) {
-    const shortLbl = { '👑': 'Book of Year', '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
-    let colGap = sq ? 28 : 36;
-    let fontPx = sq ? 18 : 22;
-    const emFont = (px) => px + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',serif";
-    const txFont = (px) => "500 " + px + "px 'DM Mono', monospace";
-    const itemW = (it, px) => {
-      ctx.font = emFont(px);
-      const ew = ctx.measureText(it[0]).width;
-      ctx.font = txFont(px);
-      return ew + 7 + ctx.measureText(shortLbl[it[0]] || it[1]).width;
-    };
-    let widths = legIcons.map(it => itemW(it, fontPx));
-    let rowW = widths.reduce((a, c) => a + c, 0) + colGap * (legIcons.length - 1);
-    while (rowW > W - 70 && fontPx > 13) {
-      fontPx -= 1;
-      if (colGap > 14) colGap -= 2;
-      widths = legIcons.map(it => itemW(it, fontPx));
-      rowW = widths.reduce((a, c) => a + c, 0) + colGap * (legIcons.length - 1);
-    }
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    let lx = (W - rowW) / 2;
-    legIcons.forEach((it, ci) => {
-      ctx.font = emFont(fontPx);
-      ctx.fillStyle = 'rgba(61,43,31,0.85)';
-      ctx.fillText(it[0], lx, iconLegCy);
-      const ew = ctx.measureText(it[0]).width;
-      ctx.font = txFont(fontPx);
-      ctx.fillStyle = 'rgba(61,43,31,0.62)';
-      ctx.fillText(shortLbl[it[0]] || it[1], lx + ew + 7, iconLegCy);
-      lx += widths[ci] + colGap;
-    });
-    ctx.textBaseline = 'alphabetic';
   }
 
   return canvas;
