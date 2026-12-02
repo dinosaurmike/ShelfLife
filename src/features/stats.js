@@ -1926,6 +1926,8 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
   const PLANK = rows >= 4 ? 20 : 26;
   const rowH = h / Math.max(1, rows);
   const bookAreaH = rowH - PLANK;
+  const topGap = rows >= 4 ? 18 : 24;
+  const effBookAreaH = Math.max(40, bookAreaH - topGap);
   const maxDays = Math.max(...books.map(b => b.days || 5), 1);
   const maxWords = Math.max(...books.map(b => b.words || 1), 1);
   const minWords = Math.min(...books.map(b => b.words || 1), 1);
@@ -2004,7 +2006,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     const M = rowBooks.length;
     const raw = rowBooks.map(b => {
       const t = Math.max(0, Math.min(1, ((b.words || 1) - minWords) / Math.max(1, maxWords - minWords)));
-      return 24 + t * 44; // [24..68]
+      return 14 + Math.pow(t, 1.15) * 68; // [14..82] exaggerated width contrast
     });
     const naturalSum = raw.reduce((a, c) => a + c, 0);
     const naturalGap = M > 25 ? 2 : (M > 16 ? 3 : 5);
@@ -2025,7 +2027,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       }
     } else {
       // High volume: compression pass with strict boundary guarantees
-      const minSw = Math.max(8, Math.min(13, Math.floor((w - (M - 1) * 2) / M)));
+      const minSw = Math.max(6, Math.min(10, Math.floor((w - (M - 1) * 2) / M)));
       effGap = Math.max(2, Math.min(naturalGap, Math.floor((w - M * minSw) / Math.max(1, M - 1))));
       const avail = w - effGap * (M - 1);
       const rawScale = avail / naturalSum;
@@ -2046,7 +2048,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       const sw = swList[i] || 14;
       const t = Math.sqrt((b.days || 5)) / Math.sqrt(maxDays);
       const minShRatio = rows >= 4 ? 0.62 : 0.5;
-      const sh = Math.round(bookAreaH * (minShRatio + (1 - minShRatio) * Math.min(1, t)));
+      const sh = Math.round(effBookAreaH * (minShRatio + (1 - minShRatio) * Math.min(1, t)));
       const sy = plankY - sh;
       const c = col(b.sentiment || 'mixed', gi);
       const g = ctx.createLinearGradient(bx, 0, bx + sw, 0);
@@ -2061,52 +2063,79 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       ctx.fillStyle = 'rgba(0,0,0,0.16)';
       ctx.fillRect(bx, sy, sw, Math.min(8, sh * 0.06));
 
-      /* vertical title on spines (adaptive font size so every book has title) */
-      if (sw >= 10 && sh >= 30) {
+      /* vertical title on spines (wraps and shrinks to always fit inside book boundary) */
+      if (sw >= 8 && sh >= 28) {
         ctx.save();
-        ctx.translate(bx + sw / 2, sy + sh - Math.max(6, Math.min(14, Math.round(sh * 0.08))));
+        ctx.beginPath();
+        ctx.rect(bx + 1, sy + 2, sw - 2, sh - 4);
+        ctx.clip();
+
+        const botPad = Math.max(6, Math.min(12, Math.round(sh * 0.07)));
+        ctx.translate(bx + sw / 2, sy + sh - botPad);
         ctx.rotate(-Math.PI / 2);
         ctx.fillStyle = 'rgba(248,235,215,0.95)';
         ctx.shadowColor = 'rgba(0,0,0,0.45)';
         ctx.shadowBlur = 2;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 1;
-
-        const canSplitLines = sw >= 36;
-        const fs = canSplitLines
-          ? Math.max(9, Math.min(16, Math.floor(sw * 0.28)))
-          : Math.max(7, Math.min(15, Math.floor(sw * 0.44)));
-
-        ctx.font = "700 " + fs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        const maxTextW = Math.max(10, sh - 18);
+
+        const maxTextW = Math.max(10, sh - botPad - 10);
+        const maxThickW = Math.max(6, sw - 5);
         const full = (b.title || '').trim().toUpperCase() || 'UNTITLED';
-        const fit = (str) => {
-          let t = str;
-          while (ctx.measureText(t).width > maxTextW && t.length > 1) t = t.slice(0, -1);
-          if (t !== str) t = t.slice(0, -1) + '…';
-          return t;
-        };
-        let lines;
-        if (!canSplitLines || ctx.measureText(full).width <= maxTextW) {
-          lines = [fit(full)];
-        } else {
-          const words = full.split(' ');
-          if (words.length > 1) {
-            let l1 = '', wi = 0;
-            for (; wi < words.length; wi++) {
-              const test = l1 ? l1 + ' ' + words[wi] : words[wi];
-              if (ctx.measureText(test).width > maxTextW && l1) break;
-              l1 = test;
+        const maxLines = sw >= 34 ? 3 : (sw >= 18 ? 2 : 1);
+
+        const wrapWords = (text, fontPx) => {
+          ctx.font = "700 " + fontPx + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+          if (ctx.measureText(text).width <= maxTextW) return [text];
+          if (maxLines === 1) return [text];
+          const words = text.split(/\s+/).filter(Boolean);
+          if (words.length <= 1) return [text];
+          const out = [];
+          let cur = '';
+          for (let wi = 0; wi < words.length; wi++) {
+            const wToken = words[wi];
+            const test = cur ? cur + ' ' + wToken : wToken;
+            if (ctx.measureText(test).width <= maxTextW || !cur) {
+              cur = test;
+            } else {
+              out.push(cur);
+              cur = wToken;
             }
-            const l2 = words.slice(wi).join(' ');
-            lines = [fit(l1), fit(l2 || '')].filter(s => s);
-          } else {
-            lines = [fit(full)];
           }
+          if (cur) out.push(cur);
+          return out;
+        };
+
+        let fs = Math.min(15, Math.max(6, Math.floor(sw * 0.42)));
+        let lines = wrapWords(full, fs);
+        while (fs > 5.5) {
+          const lineH = fs + 2;
+          const totalThick = lines.length * lineH;
+          const maxLineW = Math.max(...lines.map(ln => ctx.measureText(ln).width));
+          if (lines.length <= maxLines && maxLineW <= maxTextW && totalThick <= maxThickW) {
+            break;
+          }
+          fs -= 0.5;
+          lines = wrapWords(full, fs);
         }
-        const lineGap = fs + 3;
+
+        if (lines.length > maxLines) {
+          const merged = lines.slice(0, maxLines - 1);
+          merged.push(lines.slice(maxLines - 1).join(' '));
+          lines = merged;
+        }
+
+        ctx.font = "700 " + fs + "px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+        lines = lines.map(ln => {
+          let t = ln;
+          while (ctx.measureText(t).width > maxTextW && t.length > 1) t = t.slice(0, -1);
+          if (t !== ln && t.length > 1) t = t.slice(0, -1) + '…';
+          return t;
+        });
+
+        const lineGap = fs + 2;
         const startOff = -((lines.length - 1) * lineGap) / 2;
         lines.forEach((ln, li) => {
           ctx.fillText(ln, 0, startOff + li * lineGap);
@@ -2306,38 +2335,44 @@ export async function _renderShareCanvas(format) {
   /* ---------- CENTER : bookshelf ---------- */
   this._drawShareShelf(ctx, p.books || [], 70, shelfTop, W - 140, shelfH, p.crownedId);
 
-  /* ---------- BOTTOM : 4-column stat grid + highlights + mood bar + key ---------- */
+  /* ---------- BOTTOM : 5-column stat grid + rich highlights + mood bar + stacked legends ---------- */
   const by = H - bottomH;
   const booksList = p.books || [];
   const wordsStr = fmtWords(p.totalWords);
+  const totalPages = booksList.reduce((s, b) => s + (Number(b.pages) || Math.round((Number(b.words) || 0) / 275)), 0);
+  const pagesStr = totalPages >= 1000 ? (totalPages / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(totalPages);
   const uniqueAuthors = new Set(booksList.map(b => (b.author || '').trim()).filter(Boolean)).size;
   const daysArr = booksList.map(b => Number(b.days) || 0).filter(d => d > 0);
-  const avgDaysStr = daysArr.length ? (daysArr.reduce((a, c) => a + c, 0) / daysArr.length).toFixed(1) + 'd' : '—';
+  const totalDays = daysArr.reduce((a, c) => a + c, 0);
+  const avgDaysStr = daysArr.length ? (totalDays / daysArr.length).toFixed(1) + 'd' : '0d';
+  const wpd = totalDays > 0 ? Math.round((p.totalWords || 0) / totalDays) : 0;
+  const wpdStr = wpd >= 1000 ? (wpd / 1000).toFixed(1).replace(/\.0$/, '') + 'k/d' : (wpd ? wpd + '/d' : '');
 
   const statCols = [
     { val: String(p.totalBooks || 0), lbl: 'BOOKS' },
     { val: wordsStr, lbl: 'WORDS' },
+    totalPages > 0 ? { val: pagesStr, lbl: 'PAGES' } : null,
     uniqueAuthors ? { val: String(uniqueAuthors), lbl: 'AUTHORS' } : null,
     daysArr.length ? { val: avgDaysStr, lbl: 'AVG PACE' } : null
   ].filter(Boolean);
 
-  const gridW = W - 140;
+  const gridW = W - 120;
   const colW = gridW / statCols.length;
-  const numY = by + (sq ? 44 : 58);
-  const lblY = numY + (sq ? 20 : 24);
+  const numY = by + (sq ? 42 : 56);
+  const lblY = numY + (sq ? 19 : 23);
   ctx.textAlign = 'center';
   statCols.forEach((sc, idx) => {
-    const cx = 70 + colW * idx + colW / 2;
+    const cx = 60 + colW * idx + colW / 2;
     ctx.fillStyle = '#3d2b1f';
-    ctx.font = "900 " + (sq ? 38 : 48) + "px 'Playfair Display', Georgia, serif";
+    ctx.font = "900 " + (sq ? 34 : 44) + "px 'Playfair Display', Georgia, serif";
     ctx.fillText(sc.val, cx, numY);
     ctx.fillStyle = 'rgba(139,99,67,0.88)';
-    ctx.font = "600 " + (sq ? 12 : 14) + "px 'DM Mono', monospace";
+    ctx.font = "600 " + (sq ? 11.5 : 13.5) + "px 'DM Mono', monospace";
     ctx.fillText(sc.lbl, cx, lblY);
     if (idx > 0) {
-      const divX = 70 + colW * idx;
+      const divX = 60 + colW * idx;
       ctx.beginPath();
-      ctx.moveTo(divX, numY - (sq ? 28 : 34));
+      ctx.moveTo(divX, numY - (sq ? 26 : 32));
       ctx.lineTo(divX, lblY + 2);
       ctx.strokeStyle = 'rgba(61,43,31,0.12)';
       ctx.lineWidth = 1.5;
@@ -2348,11 +2383,11 @@ export async function _renderShareCanvas(format) {
   const hasChips = p.highlights && p.highlights.chips && p.highlights.chips.length;
   const legIcons = this._shareIcons || [];
 
-  /* ---- bottom-anchored elements ---- */
-  const iconLegCy = H - (sq ? 26 : 36);
+  /* ---- bottom-anchored stacked legends ---- */
+  const iconLegCy = H - (sq ? 22 : 30);
   const sentDefs = [['love', 'Loved', '#1c3f78'], ['like', 'Liked', '#1e5c3a'], ['mixed', 'Mixed', '#c89018'], ['dislike', 'Disliked', '#8c1a28']];
   const sentActive = sentDefs.filter(s => (p.sentCounts && p.sentCounts[s[0]]) > 0);
-  const sentLegCy = (legIcons.length ? iconLegCy - (sq ? 34 : 44) : H - (sq ? 32 : 44));
+  const sentLegCy = (legIcons.length ? iconLegCy - (sq ? 28 : 36) : H - (sq ? 26 : 36));
 
   if (sentActive.length) {
     const swW = sq ? 26 : 34, swH = sq ? 14 : 18, swGap = sq ? 8 : 10;
@@ -2422,13 +2457,12 @@ export async function _renderShareCanvas(format) {
     });
     const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
     const peakMonth = Object.entries(monthCounts).sort((a, b) => b[1] - a[1])[0];
-    const crownedBook = p.crownedId ? booksList.find(b => b.id === p.crownedId) : null;
 
     const miniHighlights = [];
     if (topGenre) miniHighlights.push(`Top Genre: ${topGenre[0]} (${topGenre[1]})`);
     if (peakMonth) miniHighlights.push(`Peak: ${peakMonth[0].slice(0, 3)} (${peakMonth[1]})`);
-    if (crownedBook) miniHighlights.push(`👑 ${crownedBook.title}`);
-    else if (longestBook && longestBook.words >= 100000) miniHighlights.push(`📚 Longest: ${fmtWords(longestBook.words)} words`);
+    if (wpdStr) miniHighlights.push(`Pace: ${wpdStr}`);
+    if (longestBook && longestBook.words >= 100000) miniHighlights.push(`Longest: ${fmtWords(longestBook.words)} words`);
 
     const totalForBar = p.totalBooks || 1;
     const barW = W - 220, barX = 110, barH = sq ? 12 : 16;
