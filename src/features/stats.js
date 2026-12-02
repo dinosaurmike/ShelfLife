@@ -2254,7 +2254,7 @@ export async function _renderShareCanvas(format) {
   const denseSq = sq && (p.books || []).length >= 50;
   const topH = sq ? (denseSq ? 136 : 148) : 190;
   const shelfTop = topH + (sq ? 8 : 16);
-  const bottomH = sq ? (denseSq ? 242 : 254) : 330;
+  const bottomH = sq ? (denseSq ? 248 : 260) : 340;
   const shelfH = H - shelfTop - bottomH - (sq ? 12 : 18);
 
   const booksList = p.books || [];
@@ -2342,7 +2342,7 @@ export async function _renderShareCanvas(format) {
   const titleEndX = titleX + ctx.measureText(mainTitle).width;
 
   /* Top-header KPIs: BOOKS READ | WORDS | AUTHORS */
-  const kpiAreaLeft = Math.max(titleEndX + 26, 495);
+  const kpiAreaLeft = Math.max(titleEndX + 20, 480);
   const kpiAreaRight = W - 70 - qrReserve;
   const topKpis = [
     { val: String(p.totalBooks || 0), lbl: 'BOOKS READ' },
@@ -2355,17 +2355,17 @@ export async function _renderShareCanvas(format) {
     topKpis.forEach((kp, ki) => {
       const kcx = kpiAreaLeft + kColW * ki + kColW / 2;
       ctx.fillStyle = '#3d2b1f';
-      ctx.font = "900 " + (sq ? 28 : 34) + "px 'Playfair Display', Georgia, serif";
-      ctx.fillText(kp.val, kcx, hdrMidY + (sq ? 4 : 6));
-      ctx.fillStyle = 'rgba(139,99,67,0.88)';
-      ctx.font = "600 " + (sq ? 10 : 11.5) + "px 'DM Mono', monospace";
-      ctx.fillText(kp.lbl, kcx, hdrMidY + (sq ? 22 : 26));
+      ctx.font = "900 " + (sq ? 36 : 44) + "px 'Playfair Display', Georgia, serif";
+      ctx.fillText(kp.val, kcx, hdrMidY + (sq ? 5 : 7));
+      ctx.fillStyle = 'rgba(139,99,67,0.9)';
+      ctx.font = "700 " + (sq ? 11.5 : 13) + "px 'DM Mono', monospace";
+      ctx.fillText(kp.lbl, kcx, hdrMidY + (sq ? 25 : 30));
       if (ki > 0) {
         const divX = kpiAreaLeft + kColW * ki;
         ctx.beginPath();
-        ctx.moveTo(divX, hdrMidY - (sq ? 18 : 22));
-        ctx.lineTo(divX, hdrMidY + (sq ? 24 : 28));
-        ctx.strokeStyle = 'rgba(61,43,31,0.12)';
+        ctx.moveTo(divX, hdrMidY - (sq ? 22 : 26));
+        ctx.lineTo(divX, hdrMidY + (sq ? 27 : 32));
+        ctx.strokeStyle = 'rgba(61,43,31,0.14)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
       }
@@ -2485,61 +2485,114 @@ export async function _renderShareCanvas(format) {
   });
 
   const hasChips = p.highlights && p.highlights.chips && p.highlights.chips.length;
-  const legIcons = (this._shareIcons || []).filter(it => it[0] !== '👑');
+  const legIcons = this._shareIcons || [];
   const sentDefs = [['love', 'Loved', '#1c3f78'], ['like', 'Liked', '#1e5c3a'], ['mixed', 'Mixed', '#c89018'], ['dislike', 'Disliked', '#8c1a28']];
   const sentActive = sentDefs.filter(s => (p.sentCounts && p.sentCounts[s[0]]) > 0);
 
-  /* ---- bottom stacked 2-column legends (Left: 2x2 Sentiment, Right: Stacked Icons) ---- */
-  const legendTopY = H - (sq ? 66 : 86);
-  const legendRowGap = sq ? 26 : 34;
+  /* ---- bottom-most: shelflife.love watermark + sentiment bar ---- */
+  const wmY = H - (sq ? 18 : 24);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = "600 " + (sq ? 15 : 18) + "px 'DM Mono', monospace";
+  const _wmTxt = 'shelflife.love';
+  const _wmW = ctx.measureText(_wmTxt).width;
+  ctx.fillStyle = 'rgba(139,99,67,0.75)';
+  ctx.fillText(_wmTxt, W / 2 - 10, wmY);
+  ctx.fillStyle = '#F4ACB7';
+  ctx.fillText('♥', W / 2 + _wmW / 2 + 2, wmY);
+  ctx.restore();
+
+  const barH = sq ? 11 : 14;
+  const barY = wmY - (sq ? 28 : 34);
+  const barW = W - 140;
+  const barX = 70;
+  const totalForBar = p.totalBooks || 1;
+  let curX = barX;
+  ctx.save();
+  this._roundRectPath(ctx, barX, barY, barW, barH, barH / 2);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(61,43,31,0.06)';
+  ctx.fillRect(barX, barY, barW, barH);
+  sentActive.forEach(s => {
+    const seg = barW * ((p.sentCounts[s[0]] || 0) / totalForBar);
+    ctx.fillStyle = s[2];
+    ctx.fillRect(curX, barY, Math.max(seg, 2), barH);
+    curX += seg;
+  });
+  ctx.restore();
+  this._roundRectPath(ctx, barX, barY, barW, barH, barH / 2);
+  ctx.strokeStyle = 'rgba(61,43,31,0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  /* ---- above bar: Single-row Sentiments (left) + Far-Right Stacked Icon Legend ---- */
+  const iconRowGap = sq ? 20 : 25;
+  const iconCount = Math.min(4, legIcons.length);
+  const legendBottomY = barY - (sq ? 16 : 22);
+  const sentRowY = legendBottomY - (iconCount > 1 ? Math.round(((iconCount - 1) * iconRowGap) / 2) : 0);
 
   if (sentActive.length) {
-    const swW = sq ? 22 : 28, swH = sq ? 12 : 16, swGap = sq ? 8 : 10;
-    const sFont = sq ? 17 : 21;
+    const swW = sq ? 18 : 22, swH = sq ? 11 : 14, swGap = sq ? 7 : 9;
+    let itemGap = sq ? 20 : 26;
+    let sFont = sq ? 16 : 20;
+    const maxSentW = legIcons.length ? (W - 140 - (sq ? 210 : 250)) : (W - 140);
+    const labelOf = s => s[1] + ' ' + (p.sentCounts[s[0]] || 0);
+    const measureRow = (fpx, ig) => {
+      ctx.font = "600 " + fpx + "px 'DM Mono', monospace";
+      return sentActive.reduce((a, s) => a + swW + swGap + ctx.measureText(labelOf(s)).width, 0) + ig * (sentActive.length - 1);
+    };
+    let rowW = measureRow(sFont, itemGap);
+    while (rowW > maxSentW && sFont > 12) {
+      sFont -= 1;
+      if (itemGap > 10) itemGap -= 2;
+      rowW = measureRow(sFont, itemGap);
+    }
     ctx.font = "600 " + sFont + "px 'DM Mono', monospace";
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const leftBaseX = legIcons.length ? 84 : Math.round(W / 2 - 190);
-    const col2Off = sq ? 185 : 220;
-    sentActive.forEach((s, si) => {
-      const colIdx = si % 2;
-      const rowIdx = Math.floor(si / 2);
-      const lx = leftBaseX + colIdx * col2Off;
-      const ly = legendTopY + rowIdx * legendRowGap;
+    let lx = legIcons.length ? 70 : Math.round((W - rowW) / 2);
+    sentActive.forEach(s => {
       ctx.fillStyle = s[2];
-      this._roundRectPath(ctx, lx, ly - swH / 2, swW, swH, 3);
+      this._roundRectPath(ctx, lx, sentRowY - swH / 2, swW, swH, 3);
       ctx.fill();
       ctx.fillStyle = 'rgba(61,43,31,0.78)';
-      ctx.fillText(`${s[1]} ${p.sentCounts[s[0]] || 0}`, lx + swW + swGap, ly + 1);
+      ctx.fillText(labelOf(s), lx + swW + swGap, sentRowY + 1);
+      lx += swW + swGap + ctx.measureText(labelOf(s)).width + itemGap;
     });
     ctx.textBaseline = 'alphabetic';
   }
 
   if (legIcons.length) {
-    const shortLbl = { '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
-    const fontPx = sq ? 17 : 21;
+    const shortLbl = { '👑': 'Book of Year', '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
+    const fontPx = sq ? 15.5 : 19;
     const emFont = fontPx + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',serif";
     const txFont = "500 " + fontPx + "px 'DM Mono', monospace";
-    const rightColX = W - (sq ? 330 : 390);
+    const items = legIcons.slice(0, 4);
+    const startY = legendBottomY - (items.length - 1) * iconRowGap;
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    legIcons.slice(0, 3).forEach((it, ci) => {
-      const ly = legendTopY + ci * (legIcons.length >= 3 ? (sq ? 20 : 25) : legendRowGap);
-      ctx.font = emFont;
-      ctx.fillStyle = 'rgba(61,43,31,0.85)';
-      ctx.fillText(it[0], rightColX, ly);
-      const ew = ctx.measureText(it[0]).width;
+    items.forEach((it, ci) => {
+      const ly = startY + ci * iconRowGap;
+      const lbl = shortLbl[it[0]] || it[1];
       ctx.font = txFont;
-      ctx.fillStyle = 'rgba(61,43,31,0.68)';
-      ctx.fillText(shortLbl[it[0]] || it[1], rightColX + ew + 8, ly + 1);
+      const tw = ctx.measureText(lbl).width;
+      ctx.font = emFont;
+      const ew = ctx.measureText(it[0]).width;
+      const rx = W - 70;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(61,43,31,0.85)';
+      ctx.fillText(it[0], rx - tw - 7 - ew, ly);
+      ctx.font = txFont;
+      ctx.fillStyle = 'rgba(61,43,31,0.72)';
+      ctx.fillText(lbl, rx - tw, ly + 1);
     });
     ctx.textBaseline = 'alphabetic';
   }
 
-  /* middle band : wrapped chips OR highlight pill + proportional mood bar */
+  /* middle band : wrapped chips OR highlight pill */
   ctx.textAlign = 'center';
-  const midTop = lblY + (sq ? 14 : 22);
-  const midBottom = legendTopY - (sq ? 20 : 26);
+  const midTop = lblY + (sq ? 12 : 18);
+  const legendTopBound = legendBottomY - Math.max(0, iconCount - 1) * iconRowGap - 12;
+  const midBottom = legendTopBound - (sq ? 8 : 12);
 
   if (hasChips) {
     ctx.font = "500 " + (sq ? 22 : 26) + "px 'DM Mono', monospace";
@@ -2568,22 +2621,17 @@ export async function _renderShareCanvas(format) {
     if (longestBook && longestBook.words >= 100000) miniHighlights.push(`Longest: ${fmtWords(longestBook.words)} words`);
     if (fastestDays < Infinity) miniHighlights.push(`Fastest: ${fastestDays}d`);
 
-    const totalForBar = p.totalBooks || 1;
-    const barW = W - 220, barX = 110, barH = sq ? 12 : 16;
-    const bandMid = (midTop + midBottom) / 2;
-    let barY = Math.round(bandMid - barH / 2);
-
     if (miniHighlights.length) {
       const hlTxt = miniHighlights.join('  ·  ');
-      let hlFs = sq ? 17 : 21;
+      let hlFs = sq ? 16.5 : 20;
       ctx.font = "600 " + hlFs + "px 'DM Mono', monospace";
       while (ctx.measureText(hlTxt).width > W - 160 && hlFs > 12) {
         hlFs -= 1;
         ctx.font = "600 " + hlFs + "px 'DM Mono', monospace";
       }
       const pillW = Math.min(W - 120, ctx.measureText(hlTxt).width + 44);
-      const pillH = sq ? 34 : 42;
-      const pillY = Math.round(midTop + 2);
+      const pillH = sq ? 32 : 40;
+      const pillY = Math.round((midTop + midBottom - pillH) / 2);
       ctx.fillStyle = 'rgba(61,43,31,0.06)';
       this._roundRectPath(ctx, (W - pillW) / 2, pillY, pillW, pillH, pillH / 2);
       ctx.fill();
@@ -2592,26 +2640,7 @@ export async function _renderShareCanvas(format) {
       ctx.textBaseline = 'middle';
       ctx.fillText(hlTxt, W / 2, pillY + pillH / 2 + 1);
       ctx.textBaseline = 'alphabetic';
-      barY = pillY + pillH + (sq ? 14 : 20);
     }
-
-    let curX = barX;
-    ctx.save();
-    this._roundRectPath(ctx, barX, barY, barW, barH, barH / 2);
-    ctx.clip();
-    ctx.fillStyle = 'rgba(61,43,31,0.06)';
-    ctx.fillRect(barX, barY, barW, barH);
-    sentActive.forEach(s => {
-      const seg = barW * ((p.sentCounts[s[0]] || 0) / totalForBar);
-      ctx.fillStyle = s[2];
-      ctx.fillRect(curX, barY, Math.max(seg, 2), barH);
-      curX += seg;
-    });
-    ctx.restore();
-    this._roundRectPath(ctx, barX, barY, barW, barH, barH / 2);
-    ctx.strokeStyle = 'rgba(61,43,31,0.12)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
   }
 
   return canvas;
