@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ShelfCare Laser Output Workspace</title>
+  <title>ShelfLife Laser Output Workspace</title>
   <style>
     :root {
       --bg-dark: #faf5ee;
@@ -1620,7 +1620,11 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "shelfcare-laser.svg";
+      const rawOwner = (document.getElementById('txtOwner')?.value || 'Reader').trim();
+      const rawYear = (document.getElementById('txtYear')?.value || new Date().getFullYear()).toString().trim();
+      const safeOwner = (rawOwner.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '-') || 'Reader');
+      const safeYear = (rawYear.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '-') || new Date().getFullYear());
+      link.download = `ShelfLife-${safeOwner}-${safeYear}.svg`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
