@@ -2074,25 +2074,24 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       ctx.fillStyle = 'rgba(0,0,0,0.16)';
       ctx.fillRect(bx, sy, sw, Math.min(8, sh * 0.06));
 
-      /* vertical title on spines (wraps and shrinks to always fit inside book boundary) */
+      /* vertical title on spines (centered on spine, wraps and shrinks to always fit inside book boundary) */
       if (sw >= 8 && sh >= 28) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(bx + 1, sy + 2, sw - 2, sh - 4);
         ctx.clip();
 
-        const botPad = Math.max(6, Math.min(12, Math.round(sh * 0.07)));
-        ctx.translate(bx + sw / 2, sy + sh - botPad);
+        ctx.translate(bx + sw / 2, sy + sh / 2);
         ctx.rotate(-Math.PI / 2);
         ctx.fillStyle = 'rgba(248,235,215,0.95)';
         ctx.shadowColor = 'rgba(0,0,0,0.45)';
         ctx.shadowBlur = 2;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 1;
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
-        const maxTextW = Math.max(10, sh - botPad - 10);
+        const maxTextW = Math.max(10, sh - 16);
         const maxThickW = Math.max(6, sw - 5);
         const full = (b.title || '').trim().toUpperCase() || 'UNTITLED';
         const maxLines = sw >= 34 ? 3 : (sw >= 18 ? 2 : 1);
@@ -2256,8 +2255,8 @@ export async function _renderShareCanvas(format) {
 
   const sq = format === 'square';
   const denseSq = sq && (p.books || []).length >= 50;
-  const topH = sq ? (denseSq ? 136 : 148) : 190;
-  const shelfTop = topH + (sq ? 8 : 16);
+  const topH = sq ? (denseSq ? 132 : 144) : 184;
+  const shelfTop = topH + (sq ? 20 : 28);
   const bottomH = sq ? (denseSq ? 204 : 214) : 300;
   const shelfH = H - shelfTop - bottomH - (sq ? 12 : 18);
 
@@ -2422,7 +2421,14 @@ export async function _renderShareCanvas(format) {
     console.warn('[Share Canvas] QR render skipped:', qrErr);
   }
 
-  /* ---------- CENTER : bookshelf ---------- */
+  /* ---------- CENTER : scale micro-caption + bookshelf ---------- */
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(139,99,67,0.78)';
+  ctx.font = "600 " + (sq ? 11.5 : 13.5) + "px 'DM Mono', monospace";
+  ctx.fillText('SPINE WIDTH = BOOK LENGTH  ·  SPINE HEIGHT = DAYS TO READ', W / 2, topH + (sq ? 11 : 16));
+  ctx.restore();
+
   this._drawShareShelf(ctx, p.books || [], 70, shelfTop, W - 140, shelfH, p.crownedId);
 
   /* ---------- BOTTOM : 5-column secondary stats + highlights + mood bar + stacked 2-column legends ---------- */
