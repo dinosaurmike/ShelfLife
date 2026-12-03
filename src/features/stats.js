@@ -2053,9 +2053,13 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       const gi = r * perRow + i;
       const sw = swList[i] || 14;
       const bm = (b.month || '').trim();
-      if (bm && bm !== lastMarkedMonth) {
-        monthMarkers.push({ label: bm.slice(0, 3).toUpperCase(), x: bx });
-        lastMarkedMonth = bm;
+      if (bm) {
+        const lbl = bm.slice(0, 3).toUpperCase();
+        if (!monthMarkers.length || monthMarkers[monthMarkers.length - 1].label !== lbl) {
+          monthMarkers.push({ label: lbl, startX: bx, endX: bx + sw });
+        } else {
+          monthMarkers[monthMarkers.length - 1].endX = bx + sw;
+        }
       }
       const t = Math.sqrt((b.days || 5)) / Math.sqrt(maxDays);
       const minShRatio = rows >= 4 ? 0.48 : 0.45;
@@ -2192,22 +2196,23 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.fillRect(x - 6, plankY, w + 12, 2);
 
-    /* month markers engraved on the plank */
+    /* month markers centered under each month's books on the plank */
     if (monthMarkers.length) {
       ctx.save();
       ctx.font = "700 10.5px 'DM Mono', monospace";
-      ctx.textAlign = 'left';
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       let lastLabelRight = -Infinity;
       monthMarkers.forEach(mm => {
         const tw = ctx.measureText(mm.label).width;
-        const lx = Math.min(x + w - tw - 4, Math.max(x + 2, mm.x));
-        if (lx >= lastLabelRight + 10) {
+        const midX = (mm.startX + mm.endX) / 2;
+        const cx = Math.min(x + w - tw / 2 - 4, Math.max(x + tw / 2 + 4, midX));
+        if (cx - tw / 2 >= lastLabelRight + 10) {
           ctx.fillStyle = 'rgba(30,15,5,0.38)';
-          ctx.fillText(mm.label, lx + 0.5, plankY + PLANK / 2 + 1.5);
+          ctx.fillText(mm.label, cx + 0.5, plankY + PLANK / 2 + 1.5);
           ctx.fillStyle = 'rgba(252,243,227,0.92)';
-          ctx.fillText(mm.label, lx, plankY + PLANK / 2 + 0.5);
-          lastLabelRight = lx + tw;
+          ctx.fillText(mm.label, cx, plankY + PLANK / 2 + 0.5);
+          lastLabelRight = cx + tw / 2;
         }
       });
       ctx.restore();
@@ -2471,31 +2476,31 @@ export async function _renderShareCanvas(format) {
   ctx.lineTo(W - 70, divY);
   ctx.stroke();
 
-  /* Literary fig leaf emblem inside the break */
+  /* Sideways monochrome literary fleuron (Aldus leaf) inside the break */
   const lx = W / 2;
   const ly = divY;
-  ctx.fillStyle = '#6D825D';
-  ctx.strokeStyle = '#4B5E3E';
-  ctx.lineWidth = 1.2;
+  ctx.fillStyle = 'rgba(107,76,56,0.85)';
+  ctx.strokeStyle = 'rgba(107,76,56,0.85)';
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = 'round';
+  /* Curly stem on left */
   ctx.beginPath();
-  ctx.moveTo(lx, ly - 9);
-  ctx.bezierCurveTo(lx + 4, ly - 9, lx + 6, ly - 5, lx + 4, ly - 3);
-  ctx.bezierCurveTo(lx + 9, ly - 6, lx + 12, ly - 1, lx + 8, ly + 2);
-  ctx.bezierCurveTo(lx + 11, ly + 5, lx + 7, ly + 9, lx + 1.5, ly + 6);
-  ctx.lineTo(lx, ly + 10);
-  ctx.lineTo(lx - 1.5, ly + 6);
-  ctx.bezierCurveTo(lx - 7, ly + 9, lx - 11, ly + 5, lx - 8, ly + 2);
-  ctx.bezierCurveTo(lx - 12, ly - 1, lx - 9, ly - 6, lx - 4, ly - 3);
-  ctx.bezierCurveTo(lx - 6, ly - 5, lx - 4, ly - 9, lx, ly - 9);
+  ctx.moveTo(lx - 17, ly + 3);
+  ctx.bezierCurveTo(lx - 15, ly - 3, lx - 10, ly - 2, lx - 8, ly + 0.5);
+  ctx.stroke();
+  /* Sideways pointed leaf body pointing right */
+  ctx.beginPath();
+  ctx.moveTo(lx - 8, ly);
+  ctx.bezierCurveTo(lx - 5, ly - 8, lx + 5, ly - 7, lx + 14, ly);
+  ctx.bezierCurveTo(lx + 5, ly + 7, lx - 5, ly + 8, lx - 8, ly);
   ctx.closePath();
   ctx.fill();
-  ctx.stroke();
-  /* Center leaf vein */
+  /* Subtle monochrome center vein */
   ctx.beginPath();
-  ctx.moveTo(lx, ly - 6);
-  ctx.lineTo(lx, ly + 6);
-  ctx.strokeStyle = 'rgba(250,248,245,0.65)';
-  ctx.lineWidth = 1;
+  ctx.moveTo(lx - 6, ly);
+  ctx.quadraticCurveTo(lx + 2, ly - 0.8, lx + 11, ly);
+  ctx.strokeStyle = 'rgba(244,236,223,0.7)';
+  ctx.lineWidth = 1.0;
   ctx.stroke();
   ctx.restore();
   const totalPages = booksList.reduce((s, b) => s + (Number(b.pages) || Math.round((Number(b.words) || 0) / 275)), 0);
