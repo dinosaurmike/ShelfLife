@@ -2180,6 +2180,19 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
         pendingIcons.push({ emoji: _icons[k], cx: _cx, cy: _startCy + k * _step, size: _iconSize });
       }
 
+      /* Thin tasteful divider line in the center of the gap between different months */
+      if (gaps[i] > 0) {
+        const sepX = bx + sw + gaps[i] / 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sepX, ry + Math.round(topGap * 0.55));
+        ctx.lineTo(sepX, plankY);
+        ctx.strokeStyle = 'rgba(139, 99, 67, 0.26)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       bx += sw + (gaps[i] || 0);
     });
 
