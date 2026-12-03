@@ -2006,7 +2006,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     const M = rowBooks.length;
     const raw = rowBooks.map(b => {
       const t = Math.max(0, Math.min(1, ((b.words || 1) - minWords) / Math.max(1, maxWords - minWords)));
-      return 10 + Math.pow(t, 1.6) * 86; // [10..96] strong 9.6x width contrast
+      return 16 + Math.pow(t, 1.4) * 76; // [16..92] readable minimum with strong contrast
     });
     const naturalSum = raw.reduce((a, c) => a + c, 0);
     const monthBreakGap = M > 25 ? 8 : (M > 16 ? 10 : 12);
@@ -2028,17 +2028,16 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       const actualSum = swList.reduce((a, c) => a + c, 0) + totalGap;
       if (actualSum > w) {
         const factor = (w - totalGap) / swList.reduce((a, c) => a + c, 0);
-        swList = swList.map(v => Math.max(10, Math.floor(v * factor)));
+        swList = swList.map(v => Math.max(16, Math.floor(v * factor)));
       }
     } else {
-      // High volume: compression pass with strict boundary guarantees
-      const minSw = Math.max(6, Math.min(10, Math.floor((w - totalGap) / M)));
+      // High volume: guarantee readable minSw (16px) first, distribute remaining width by book length
       const avail = w - totalGap;
-      const rawScale = avail / naturalSum;
-      swList = raw.map(v => Math.max(minSw, v * rawScale));
-      const curSum = swList.reduce((a, c) => a + c, 0);
-      const norm = avail / curSum;
-      swList = swList.map(v => Math.floor(v * norm));
+      const minSw = Math.min(16, Math.max(8, Math.floor(avail / M)));
+      const extraAvail = Math.max(0, avail - M * minSw);
+      const extraWeights = raw.map(v => Math.max(0, v - 16));
+      const extraSum = extraWeights.reduce((a, c) => a + c, 0) || 1;
+      swList = extraWeights.map(ew => Math.floor(minSw + (ew / extraSum) * extraAvail));
       const remainder = avail - swList.reduce((a, c) => a + c, 0);
       if (remainder > 0 && swList.length) {
         swList[swList.length - 1] += remainder;
@@ -2154,8 +2153,8 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
         ctx.restore();
       }
 
-      /* achievement icons sit ABOVE the spine, strictly clamped within shelf bounds */
-      const _iconSize = Math.min(28, Math.max(15, Math.min(sw * 1.05, rowH * 0.22)));
+      /* achievement icons sit ABOVE the spine, uniform size regardless of spine width */
+      const _iconSize = Math.min(24, Math.max(18, Math.round(rowH * 0.11)));
       const _iconR = _iconSize * 0.62;
       const _cx = Math.max(x + _iconR + 2, Math.min(x + w - _iconR - 2, bx + sw / 2));
       const _icons = [];
