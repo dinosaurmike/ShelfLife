@@ -1918,7 +1918,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
   if (h >= 1000) {
     rows = n <= 14 ? 1 : n <= 28 ? 2 : n <= 48 ? 3 : n <= 75 ? 4 : 5;
   } else if (h >= 650) {
-    rows = n <= 14 ? 1 : n <= 28 ? 2 : n <= 48 ? 3 : 4;
+    rows = n <= 14 ? 1 : n <= 28 ? 2 : n <= 90 ? 3 : 4;
   } else {
     rows = n <= 14 ? 1 : n <= 28 ? 2 : 3;
   }
