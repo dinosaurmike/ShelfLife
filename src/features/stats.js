@@ -2047,6 +2047,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     let bx = x;
     const monthMarkers = [];
     let lastMarkedMonth = '';
+    const pendingIcons = [];
 
     rowBooks.forEach((b, i) => {
       const gi = r * perRow + i;
@@ -2172,11 +2173,14 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       let _startCy = sy - _iconR - (_icons.length - 1) * _step;
       if (_startCy < _minCy) _startCy = _minCy;
       for (let k = 0; k < _icons.length; k++) {
-        drawSpineIcon(_icons[k], _cx, _startCy + k * _step, _iconSize);
+        pendingIcons.push({ emoji: _icons[k], cx: _cx, cy: _startCy + k * _step, size: _iconSize });
       }
 
       bx += sw + (gaps[i] || 0);
     });
+
+    /* Draw achievement badges on a higher z-layer after all spines in this row */
+    pendingIcons.forEach(ic => drawSpineIcon(ic.emoji, ic.cx, ic.cy, ic.size));
 
     /* plank */
     const pg = ctx.createLinearGradient(0, plankY, 0, plankY + PLANK);
@@ -2256,12 +2260,18 @@ export async function _renderShareCanvas(format) {
   const denseSq = sq && (p.books || []).length >= 50;
   const topH = sq ? (denseSq ? 132 : 144) : 184;
   const shelfTop = topH + (sq ? 20 : 28);
-  const bottomH = sq ? (denseSq ? 204 : 214) : 300;
+  const bottomH = sq ? (denseSq ? 216 : 226) : 312;
   const shelfH = H - shelfTop - bottomH - (sq ? 12 : 18);
 
   const booksList = p.books || [];
   const wordsStr = fmtWords(p.totalWords);
-  const uniqueAuthors = new Set(booksList.map(b => (b.author || '').trim()).filter(Boolean)).size;
+  const authorCounts = {};
+  booksList.forEach(b => {
+    const au = (b.author || '').trim();
+    if (au) authorCounts[au] = (authorCounts[au] || 0) + 1;
+  });
+  const uniqueAuthors = Object.keys(authorCounts).length;
+  const topAuthor = Object.entries(authorCounts).sort((a, b) => b[1] - a[1])[0];
 
   /* ---------- TOP : left bookmark + editorial title, mid KPIs, right QR ---------- */
   const hdrMidY = Math.round(topH / 2) + 2;
@@ -2356,17 +2366,32 @@ export async function _renderShareCanvas(format) {
     ctx.textAlign = 'center';
     topKpis.forEach((kp, ki) => {
       const kcx = kpiAreaLeft + kColW * ki + kColW / 2;
+      const valY = hdrMidY + (sq ? 0 : 2);
+      const lblTopY = hdrMidY + (sq ? 19 : 24);
       ctx.fillStyle = '#3d2b1f';
       ctx.font = "900 " + (sq ? 36 : 44) + "px 'Playfair Display', Georgia, serif";
-      ctx.fillText(kp.val, kcx, hdrMidY + (sq ? 5 : 7));
+      ctx.fillText(kp.val, kcx, valY);
       ctx.fillStyle = 'rgba(139,99,67,0.9)';
       ctx.font = "700 " + (sq ? 11.5 : 13) + "px 'DM Mono', monospace";
-      ctx.fillText(kp.lbl, kcx, hdrMidY + (sq ? 25 : 30));
+      ctx.fillText(kp.lbl, kcx, lblTopY);
+
+      if (ki === 2 && topAuthor) {
+        let faveName = topAuthor[0];
+        ctx.font = "600 " + (sq ? 9.5 : 11) + "px 'DM Mono', monospace";
+        let faveTxt = `Fave: ${faveName} (${topAuthor[1]})`;
+        while (ctx.measureText(faveTxt).width > kColW + 24 && faveName.length > 4) {
+          faveName = faveName.slice(0, -1);
+          faveTxt = `Fave: ${faveName}… (${topAuthor[1]})`;
+        }
+        ctx.fillStyle = 'rgba(139,99,67,0.78)';
+        ctx.fillText(faveTxt, kcx, lblTopY + (sq ? 14 : 17));
+      }
+
       if (ki > 0) {
         const divX = kpiAreaLeft + kColW * ki;
         ctx.beginPath();
-        ctx.moveTo(divX, hdrMidY - (sq ? 22 : 26));
-        ctx.lineTo(divX, hdrMidY + (sq ? 27 : 32));
+        ctx.moveTo(divX, hdrMidY - (sq ? 24 : 28));
+        ctx.lineTo(divX, hdrMidY + (sq ? 25 : 30));
         ctx.strokeStyle = 'rgba(61,43,31,0.14)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
@@ -2430,8 +2455,49 @@ export async function _renderShareCanvas(format) {
 
   this._drawShareShelf(ctx, p.books || [], 70, shelfTop, W - 140, shelfH, p.crownedId);
 
-  /* ---------- BOTTOM : 5-column secondary stats + highlights + mood bar + stacked 2-column legends ---------- */
+  /* ---------- BOTTOM : literary fig-leaf divider + 5-column stats + 4-column details + mood bar ---------- */
   const by = H - bottomH;
+
+  /* Horizontal break with centered literary fig leaf */
+  const divY = by + (sq ? 10 : 14);
+  const gapHalf = sq ? 24 : 28;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(139,99,67,0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(70, divY);
+  ctx.lineTo(W / 2 - gapHalf, divY);
+  ctx.moveTo(W / 2 + gapHalf, divY);
+  ctx.lineTo(W - 70, divY);
+  ctx.stroke();
+
+  /* Literary fig leaf emblem inside the break */
+  const lx = W / 2;
+  const ly = divY;
+  ctx.fillStyle = '#6D825D';
+  ctx.strokeStyle = '#4B5E3E';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(lx, ly - 9);
+  ctx.bezierCurveTo(lx + 4, ly - 9, lx + 6, ly - 5, lx + 4, ly - 3);
+  ctx.bezierCurveTo(lx + 9, ly - 6, lx + 12, ly - 1, lx + 8, ly + 2);
+  ctx.bezierCurveTo(lx + 11, ly + 5, lx + 7, ly + 9, lx + 1.5, ly + 6);
+  ctx.lineTo(lx, ly + 10);
+  ctx.lineTo(lx - 1.5, ly + 6);
+  ctx.bezierCurveTo(lx - 7, ly + 9, lx - 11, ly + 5, lx - 8, ly + 2);
+  ctx.bezierCurveTo(lx - 12, ly - 1, lx - 9, ly - 6, lx - 4, ly - 3);
+  ctx.bezierCurveTo(lx - 6, ly - 5, lx - 4, ly - 9, lx, ly - 9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  /* Center leaf vein */
+  ctx.beginPath();
+  ctx.moveTo(lx, ly - 6);
+  ctx.lineTo(lx, ly + 6);
+  ctx.strokeStyle = 'rgba(250,248,245,0.65)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
   const totalPages = booksList.reduce((s, b) => s + (Number(b.pages) || Math.round((Number(b.words) || 0) / 275)), 0);
   const pagesStr = totalPages >= 1000 ? (totalPages / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(totalPages);
   const daysArr = booksList.map(b => Number(b.days) || 0).filter(d => d > 0);
@@ -2442,7 +2508,6 @@ export async function _renderShareCanvas(format) {
 
   const genreCounts = {};
   const monthCounts = {};
-  const authorCounts = {};
   let longestBook = null;
   let shortestBook = null;
   let fastestDays = Infinity;
@@ -2452,8 +2517,6 @@ export async function _renderShareCanvas(format) {
     if (g && g !== 'Unknown') genreCounts[g] = (genreCounts[g] || 0) + 1;
     const m = (b.month || '').trim();
     if (m) monthCounts[m] = (monthCounts[m] || 0) + 1;
-    const au = (b.author || '').trim();
-    if (au) authorCounts[au] = (authorCounts[au] || 0) + 1;
     const bw = Number(b.words) || 0;
     if (bw > (longestBook?.words || 0)) longestBook = b;
     if (bw > 0 && (!shortestBook || bw < shortestBook.words)) shortestBook = b;
@@ -2463,7 +2526,6 @@ export async function _renderShareCanvas(format) {
   });
   const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
   const peakMonth = Object.entries(monthCounts).sort((a, b) => b[1] - a[1])[0];
-  const topAuthor = Object.entries(authorCounts).sort((a, b) => b[1] - a[1])[0];
 
   const statCols = [
     { val: pagesStr, lbl: 'EST. PAGES' },
@@ -2475,7 +2537,7 @@ export async function _renderShareCanvas(format) {
 
   const gridW = W - 120;
   const colW = gridW / statCols.length;
-  const numY = by + (sq ? 28 : 42);
+  const numY = by + (sq ? 44 : 58);
   const lblY = numY + (sq ? 17 : 21);
   ctx.textAlign = 'center';
   statCols.forEach((sc, idx) => {
@@ -2570,11 +2632,9 @@ export async function _renderShareCanvas(format) {
       chy += chipGap;
     });
   } else {
-    const avgLen = booksList.length ? Math.round((p.totalWords || 0) / booksList.length) : 0;
     const lovePct = booksList.length ? Math.round(((p.sentCounts?.love || 0) / booksList.length) * 100) : 0;
 
     const col3Items = [];
-    if (avgLen > 0) col3Items.push(`Avg Len: ${fmtWords(avgLen)}`);
     if (longestBook && longestBook.words > 0) col3Items.push(`Longest: ${fmtWords(longestBook.words)}`);
     if (shortestBook && shortestBook.words > 0) col3Items.push(`Shortest: ${fmtWords(shortestBook.words)}`);
     if (totalDays > 0) col3Items.push(`Days Read: ${totalDays}d`);
@@ -2582,7 +2642,6 @@ export async function _renderShareCanvas(format) {
     const col4Items = [];
     if (fastestDays < Infinity) col4Items.push(`Fastest: ${fastestDays}d`);
     if (slowestDays > 0) col4Items.push(`Slowest: ${slowestDays}d`);
-    if (topAuthor) col4Items.push(`Top: ${topAuthor[0].slice(0, 12)} (${topAuthor[1]})`);
     col4Items.push(`Loved Rate: ${lovePct}%`);
 
     const shortLbl = { '👑': 'Book of Year', '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
