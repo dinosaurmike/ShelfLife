@@ -2258,7 +2258,7 @@ export async function _renderShareCanvas(format) {
   const denseSq = sq && (p.books || []).length >= 50;
   const topH = sq ? (denseSq ? 136 : 148) : 190;
   const shelfTop = topH + (sq ? 8 : 16);
-  const bottomH = sq ? (denseSq ? 232 : 242) : 330;
+  const bottomH = sq ? (denseSq ? 204 : 214) : 300;
   const shelfH = H - shelfTop - bottomH - (sq ? 12 : 18);
 
   const booksList = p.books || [];
@@ -2470,7 +2470,7 @@ export async function _renderShareCanvas(format) {
 
   const gridW = W - 120;
   const colW = gridW / statCols.length;
-  const numY = by + (sq ? 32 : 46);
+  const numY = by + (sq ? 28 : 42);
   const lblY = numY + (sq ? 17 : 21);
   ctx.textAlign = 'center';
   statCols.forEach((sc, idx) => {
@@ -2538,9 +2538,9 @@ export async function _renderShareCanvas(format) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  /* ---- above bar: 4-column stacked details (Sentiments | Icon Legend | Book Metrics | Pace & Favorites) ---- */
-  const colTopY = lblY + (sq ? 18 : 24);
-  const colRowGap = sq ? 20 : 26;
+  /* ---- above bar: 4-column stacked details anchored cleanly above sentiment bar ---- */
+  const colRowGap = sq ? 21 : 26;
+  const colTopY = Math.max(lblY + (sq ? 16 : 22), barY - (sq ? 20 : 26) - 3 * colRowGap);
   const colFontPx = sq ? 14.5 : 18;
 
   if (hasChips) {
