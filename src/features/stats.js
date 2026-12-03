@@ -2009,27 +2009,31 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
       return 10 + Math.pow(t, 1.6) * 86; // [10..96] strong 9.6x width contrast
     });
     const naturalSum = raw.reduce((a, c) => a + c, 0);
-    const naturalGap = M > 25 ? 2 : (M > 16 ? 3 : 5);
-    const naturalTotal = naturalSum + naturalGap * (M - 1);
+    const monthBreakGap = M > 25 ? 8 : (M > 16 ? 10 : 12);
+    const gaps = [];
+    for (let i = 0; i < M - 1; i++) {
+      const m1 = (rowBooks[i].month || '').trim();
+      const m2 = (rowBooks[i + 1].month || '').trim();
+      gaps.push((m1 && m2 && m1 === m2) ? 0 : monthBreakGap);
+    }
+    const totalGap = gaps.reduce((a, c) => a + c, 0);
+    const naturalTotal = naturalSum + totalGap;
 
     let swList = [];
-    let effGap = naturalGap;
 
     if (naturalTotal <= w) {
       // Books fit naturally. Scale gently for small book counts, capped at max 95px so spines look authentic
-      const scale = Math.min(1.4, w / Math.max(1, naturalTotal));
+      const scale = Math.min(1.4, (w - totalGap) / Math.max(1, naturalSum));
       swList = raw.map(v => Math.min(95, Math.round(v * scale)));
-      effGap = naturalGap;
-      const actualSum = swList.reduce((a, c) => a + c, 0) + effGap * (M - 1);
+      const actualSum = swList.reduce((a, c) => a + c, 0) + totalGap;
       if (actualSum > w) {
-        const factor = (w - effGap * (M - 1)) / swList.reduce((a, c) => a + c, 0);
+        const factor = (w - totalGap) / swList.reduce((a, c) => a + c, 0);
         swList = swList.map(v => Math.max(10, Math.floor(v * factor)));
       }
     } else {
       // High volume: compression pass with strict boundary guarantees
-      const minSw = Math.max(6, Math.min(10, Math.floor((w - (M - 1) * 2) / M)));
-      effGap = Math.max(2, Math.min(naturalGap, Math.floor((w - M * minSw) / Math.max(1, M - 1))));
-      const avail = w - effGap * (M - 1);
+      const minSw = Math.max(6, Math.min(10, Math.floor((w - totalGap) / M)));
+      const avail = w - totalGap;
       const rawScale = avail / naturalSum;
       swList = raw.map(v => Math.max(minSw, v * rawScale));
       const curSum = swList.reduce((a, c) => a + c, 0);
@@ -2173,7 +2177,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
         drawSpineIcon(_icons[k], _cx, _startCy + k * _step, _iconSize);
       }
 
-      bx += sw + effGap;
+      bx += sw + (gaps[i] || 0);
     });
 
     /* plank */
@@ -2254,7 +2258,7 @@ export async function _renderShareCanvas(format) {
   const denseSq = sq && (p.books || []).length >= 50;
   const topH = sq ? (denseSq ? 136 : 148) : 190;
   const shelfTop = topH + (sq ? 8 : 16);
-  const bottomH = sq ? (denseSq ? 248 : 260) : 340;
+  const bottomH = sq ? (denseSq ? 276 : 286) : 370;
   const shelfH = H - shelfTop - bottomH - (sq ? 12 : 18);
 
   const booksList = p.books || [];
@@ -2433,19 +2437,28 @@ export async function _renderShareCanvas(format) {
 
   const genreCounts = {};
   const monthCounts = {};
+  const authorCounts = {};
   let longestBook = null;
+  let shortestBook = null;
   let fastestDays = Infinity;
+  let slowestDays = 0;
   booksList.forEach(b => {
     const g = (b.genre || '').trim();
     if (g && g !== 'Unknown') genreCounts[g] = (genreCounts[g] || 0) + 1;
     const m = (b.month || '').trim();
     if (m) monthCounts[m] = (monthCounts[m] || 0) + 1;
-    if ((b.words || 0) > (longestBook?.words || 0)) longestBook = b;
+    const au = (b.author || '').trim();
+    if (au) authorCounts[au] = (authorCounts[au] || 0) + 1;
+    const bw = Number(b.words) || 0;
+    if (bw > (longestBook?.words || 0)) longestBook = b;
+    if (bw > 0 && (!shortestBook || bw < shortestBook.words)) shortestBook = b;
     const dd = Number(b.days) || 0;
     if (dd > 0 && dd < fastestDays) fastestDays = dd;
+    if (dd > slowestDays) slowestDays = dd;
   });
   const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
   const peakMonth = Object.entries(monthCounts).sort((a, b) => b[1] - a[1])[0];
+  const topAuthor = Object.entries(authorCounts).sort((a, b) => b[1] - a[1])[0];
 
   const statCols = [
     { val: pagesStr, lbl: 'EST. PAGES' },
@@ -2525,89 +2538,26 @@ export async function _renderShareCanvas(format) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  /* ---- above bar: Single-row Sentiments (left) + Far-Right Stacked Icon Legend ---- */
-  const iconRowGap = sq ? 20 : 25;
-  const iconCount = Math.min(4, legIcons.length);
-  const legendBottomY = barY - (sq ? 16 : 22);
-  const sentRowY = legendBottomY - (iconCount > 1 ? Math.round(((iconCount - 1) * iconRowGap) / 2) : 0);
-
-  if (sentActive.length) {
-    const swW = sq ? 18 : 22, swH = sq ? 11 : 14, swGap = sq ? 7 : 9;
-    let itemGap = sq ? 20 : 26;
-    let sFont = sq ? 16 : 20;
-    const maxSentW = legIcons.length ? (W - 140 - (sq ? 210 : 250)) : (W - 140);
-    const labelOf = s => s[1] + ' ' + (p.sentCounts[s[0]] || 0);
-    const measureRow = (fpx, ig) => {
-      ctx.font = "600 " + fpx + "px 'DM Mono', monospace";
-      return sentActive.reduce((a, s) => a + swW + swGap + ctx.measureText(labelOf(s)).width, 0) + ig * (sentActive.length - 1);
-    };
-    let rowW = measureRow(sFont, itemGap);
-    while (rowW > maxSentW && sFont > 12) {
-      sFont -= 1;
-      if (itemGap > 10) itemGap -= 2;
-      rowW = measureRow(sFont, itemGap);
-    }
-    ctx.font = "600 " + sFont + "px 'DM Mono', monospace";
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    let lx = legIcons.length ? 70 : Math.round((W - rowW) / 2);
-    sentActive.forEach(s => {
-      ctx.fillStyle = s[2];
-      this._roundRectPath(ctx, lx, sentRowY - swH / 2, swW, swH, 3);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(61,43,31,0.78)';
-      ctx.fillText(labelOf(s), lx + swW + swGap, sentRowY + 1);
-      lx += swW + swGap + ctx.measureText(labelOf(s)).width + itemGap;
-    });
-    ctx.textBaseline = 'alphabetic';
-  }
-
-  if (legIcons.length) {
-    const shortLbl = { '👑': 'Book of Year', '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
-    const fontPx = sq ? 15.5 : 19;
-    const emFont = fontPx + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',serif";
-    const txFont = "500 " + fontPx + "px 'DM Mono', monospace";
-    const items = legIcons.slice(0, 4);
-    const startY = legendBottomY - (items.length - 1) * iconRowGap;
-    ctx.textBaseline = 'middle';
-    items.forEach((it, ci) => {
-      const ly = startY + ci * iconRowGap;
-      const lbl = shortLbl[it[0]] || it[1];
-      ctx.font = txFont;
-      const tw = ctx.measureText(lbl).width;
-      ctx.font = emFont;
-      const ew = ctx.measureText(it[0]).width;
-      const rx = W - 70;
-      ctx.textAlign = 'left';
-      ctx.fillStyle = 'rgba(61,43,31,0.85)';
-      ctx.fillText(it[0], rx - tw - 7 - ew, ly);
-      ctx.font = txFont;
-      ctx.fillStyle = 'rgba(61,43,31,0.72)';
-      ctx.fillText(lbl, rx - tw, ly + 1);
-    });
-    ctx.textBaseline = 'alphabetic';
-  }
-
-  /* middle band : wrapped chips OR highlight pill */
-  ctx.textAlign = 'center';
-  const midTop = lblY + (sq ? 12 : 18);
-  const legendTopBound = legendBottomY - Math.max(0, iconCount - 1) * iconRowGap - 12;
-  const midBottom = legendTopBound - (sq ? 8 : 12);
+  /* ---- above bar: 4-column stacked details (Sentiments | Book Metrics | Pace & Extremes | Icon Legend) ---- */
+  const colTopY = lblY + (sq ? 20 : 28);
+  const colRowGap = sq ? 22 : 28;
+  const colFontPx = sq ? 14.5 : 18;
 
   if (hasChips) {
-    ctx.font = "500 " + (sq ? 22 : 26) + "px 'DM Mono', monospace";
-    const chipGap = sq ? 42 : 54;
-    const maxChips = Math.max(1, Math.floor((midBottom - midTop) / chipGap));
-    const chips = p.highlights.chips.slice(0, Math.min(4, maxChips));
-    let chy = midTop + chipGap * 0.6;
+    ctx.textAlign = 'center';
+    ctx.font = "500 " + (sq ? 20 : 24) + "px 'DM Mono', monospace";
+    const chipGap = sq ? 38 : 48;
+    const maxChips = Math.max(1, Math.floor((barY - colTopY - 12) / chipGap));
+    const chips = p.highlights.chips.slice(0, Math.min(3, maxChips));
+    let chy = colTopY + chipGap * 0.5;
     chips.forEach(txt => {
       let t = txt;
       while (ctx.measureText(t).width > W - 170 && t.length > 4) t = t.slice(0, -2);
       if (t !== txt) t = t.slice(0, -1) + '…';
-      const tw = ctx.measureText(t).width + 56;
+      const tw = ctx.measureText(t).width + 48;
       const chx = (W - tw) / 2;
       ctx.fillStyle = 'rgba(61,43,31,0.07)';
-      this._roundRectPath(ctx, chx, chy - 30, tw, 42, 21);
+      this._roundRectPath(ctx, chx, chy - 24, tw, 36, 18);
       ctx.fill();
       ctx.fillStyle = 'rgba(61,43,31,0.82)';
       ctx.textAlign = 'center';
@@ -2616,31 +2566,72 @@ export async function _renderShareCanvas(format) {
     });
   } else {
     const avgLen = booksList.length ? Math.round((p.totalWords || 0) / booksList.length) : 0;
-    const miniHighlights = [];
-    if (avgLen > 0) miniHighlights.push(`Avg Length: ${fmtWords(avgLen)} words`);
-    if (longestBook && longestBook.words >= 100000) miniHighlights.push(`Longest: ${fmtWords(longestBook.words)} words`);
-    if (fastestDays < Infinity) miniHighlights.push(`Fastest: ${fastestDays}d`);
+    const lovePct = booksList.length ? Math.round(((p.sentCounts?.love || 0) / booksList.length) * 100) : 0;
 
-    if (miniHighlights.length) {
-      const hlTxt = miniHighlights.join('  ·  ');
-      let hlFs = sq ? 16.5 : 20;
-      ctx.font = "600 " + hlFs + "px 'DM Mono', monospace";
-      while (ctx.measureText(hlTxt).width > W - 160 && hlFs > 12) {
-        hlFs -= 1;
-        ctx.font = "600 " + hlFs + "px 'DM Mono', monospace";
-      }
-      const pillW = Math.min(W - 120, ctx.measureText(hlTxt).width + 44);
-      const pillH = sq ? 32 : 40;
-      const pillY = Math.round((midTop + midBottom - pillH) / 2);
-      ctx.fillStyle = 'rgba(61,43,31,0.06)';
-      this._roundRectPath(ctx, (W - pillW) / 2, pillY, pillW, pillH, pillH / 2);
+    const col3Items = [];
+    if (avgLen > 0) col3Items.push(`Avg Len: ${fmtWords(avgLen)}`);
+    if (longestBook && longestBook.words > 0) col3Items.push(`Longest: ${fmtWords(longestBook.words)}`);
+    if (shortestBook && shortestBook.words > 0) col3Items.push(`Shortest: ${fmtWords(shortestBook.words)}`);
+    if (totalDays > 0) col3Items.push(`Days Read: ${totalDays}d`);
+
+    const col4Items = [];
+    if (fastestDays < Infinity) col4Items.push(`Fastest: ${fastestDays}d`);
+    if (slowestDays > 0) col4Items.push(`Slowest: ${slowestDays}d`);
+    if (topAuthor) col4Items.push(`Top: ${topAuthor[0].slice(0, 12)} (${topAuthor[1]})`);
+    col4Items.push(`Loved Rate: ${lovePct}%`);
+
+    const shortLbl = { '👑': 'Book of Year', '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
+    const colPositions = [70, 295, 535, 815];
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    /* Col 1: Stacked Sentiments */
+    sentActive.forEach((s, si) => {
+      const ly = colTopY + si * colRowGap;
+      const swW = sq ? 16 : 20, swH = sq ? 10 : 13;
+      ctx.fillStyle = s[2];
+      this._roundRectPath(ctx, colPositions[0], ly - swH / 2, swW, swH, 3);
       ctx.fill();
+      ctx.font = "600 " + colFontPx + "px 'DM Mono', monospace";
       ctx.fillStyle = 'rgba(61,43,31,0.82)';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(hlTxt, W / 2, pillY + pillH / 2 + 1);
-      ctx.textBaseline = 'alphabetic';
-    }
+      ctx.fillText(`${s[1]} ${p.sentCounts[s[0]] || 0}`, colPositions[0] + swW + 8, ly + 1);
+    });
+
+    /* Col 2: Book Length & Volume */
+    col3Items.slice(0, 4).forEach((txt, idx) => {
+      const ly = colTopY + idx * colRowGap;
+      ctx.font = "500 " + colFontPx + "px 'DM Mono', monospace";
+      ctx.fillStyle = 'rgba(61,43,31,0.78)';
+      ctx.fillText(txt, colPositions[1], ly + 1);
+    });
+
+    /* Col 3: Reading Pace & Top Author */
+    col4Items.slice(0, 4).forEach((txt, idx) => {
+      const ly = colTopY + idx * colRowGap;
+      ctx.font = "500 " + colFontPx + "px 'DM Mono', monospace";
+      ctx.fillStyle = 'rgba(61,43,31,0.78)';
+      ctx.fillText(txt, colPositions[2], ly + 1);
+    });
+
+    /* Col 4: Far-Right Stacked Icon Legend (with BotY) */
+    const emFont = colFontPx + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',serif";
+    const txFont = "500 " + colFontPx + "px 'DM Mono', monospace";
+    legIcons.slice(0, 4).forEach((it, ci) => {
+      const ly = colTopY + ci * colRowGap;
+      const lbl = shortLbl[it[0]] || it[1];
+      ctx.font = txFont;
+      const tw = ctx.measureText(lbl).width;
+      ctx.font = emFont;
+      const ew = ctx.measureText(it[0]).width;
+      const rx = W - 70;
+      ctx.fillStyle = 'rgba(61,43,31,0.85)';
+      ctx.fillText(it[0], rx - tw - 7 - ew, ly);
+      ctx.font = txFont;
+      ctx.fillStyle = 'rgba(61,43,31,0.75)';
+      ctx.fillText(lbl, rx - tw, ly + 1);
+    });
+
+    ctx.textBaseline = 'alphabetic';
   }
 
   return canvas;
