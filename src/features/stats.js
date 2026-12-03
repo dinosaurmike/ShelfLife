@@ -1926,7 +1926,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
   const PLANK = rows >= 4 ? 22 : 26;
   const rowH = h / Math.max(1, rows);
   const bookAreaH = rowH - PLANK;
-  const topGap = rows >= 4 ? 30 : 34;
+  const topGap = rows >= 4 ? 24 : 28;
   const effBookAreaH = Math.max(40, bookAreaH - topGap);
   const maxDays = Math.max(...books.map(b => b.days || 5), 1);
   const maxWords = Math.max(...books.map(b => b.words || 1), 1);
@@ -2058,7 +2058,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
         lastMarkedMonth = bm;
       }
       const t = Math.sqrt((b.days || 5)) / Math.sqrt(maxDays);
-      const minShRatio = rows >= 4 ? 0.62 : 0.5;
+      const minShRatio = rows >= 4 ? 0.48 : 0.45;
       const sh = Math.round(effBookAreaH * (minShRatio + (1 - minShRatio) * Math.min(1, t)));
       const sy = plankY - sh;
       const c = col(b.sentiment || 'mixed', gi);
@@ -2258,7 +2258,7 @@ export async function _renderShareCanvas(format) {
   const denseSq = sq && (p.books || []).length >= 50;
   const topH = sq ? (denseSq ? 136 : 148) : 190;
   const shelfTop = topH + (sq ? 8 : 16);
-  const bottomH = sq ? (denseSq ? 276 : 286) : 370;
+  const bottomH = sq ? (denseSq ? 232 : 242) : 330;
   const shelfH = H - shelfTop - bottomH - (sq ? 12 : 18);
 
   const booksList = p.books || [];
@@ -2470,8 +2470,8 @@ export async function _renderShareCanvas(format) {
 
   const gridW = W - 120;
   const colW = gridW / statCols.length;
-  const numY = by + (sq ? 38 : 52);
-  const lblY = numY + (sq ? 18 : 22);
+  const numY = by + (sq ? 32 : 46);
+  const lblY = numY + (sq ? 17 : 21);
   ctx.textAlign = 'center';
   statCols.forEach((sc, idx) => {
     const cx = 60 + colW * idx + colW / 2;
@@ -2503,7 +2503,7 @@ export async function _renderShareCanvas(format) {
   const sentActive = sentDefs.filter(s => (p.sentCounts && p.sentCounts[s[0]]) > 0);
 
   /* ---- bottom-most: shelflife.love watermark + sentiment bar ---- */
-  const wmY = H - (sq ? 18 : 24);
+  const wmY = H - (sq ? 15 : 22);
   ctx.save();
   ctx.textAlign = 'center';
   ctx.font = "600 " + (sq ? 15 : 18) + "px 'DM Mono', monospace";
@@ -2515,8 +2515,8 @@ export async function _renderShareCanvas(format) {
   ctx.fillText('♥', W / 2 + _wmW / 2 + 2, wmY);
   ctx.restore();
 
-  const barH = sq ? 11 : 14;
-  const barY = wmY - (sq ? 28 : 34);
+  const barH = sq ? 10 : 13;
+  const barY = wmY - (sq ? 24 : 30);
   const barW = W - 140;
   const barX = 70;
   const totalForBar = p.totalBooks || 1;
@@ -2538,9 +2538,9 @@ export async function _renderShareCanvas(format) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  /* ---- above bar: 4-column stacked details (Sentiments | Book Metrics | Pace & Extremes | Icon Legend) ---- */
-  const colTopY = lblY + (sq ? 20 : 28);
-  const colRowGap = sq ? 22 : 28;
+  /* ---- above bar: 4-column stacked details (Sentiments | Icon Legend | Book Metrics | Pace & Favorites) ---- */
+  const colTopY = lblY + (sq ? 18 : 24);
+  const colRowGap = sq ? 20 : 26;
   const colFontPx = sq ? 14.5 : 18;
 
   if (hasChips) {
@@ -2581,7 +2581,7 @@ export async function _renderShareCanvas(format) {
     col4Items.push(`Loved Rate: ${lovePct}%`);
 
     const shortLbl = { '👑': 'Book of Year', '🐇': 'Fastest', '🐢': 'Marathon', '📚': 'Epic' };
-    const colPositions = [70, 295, 535, 815];
+    const colPositions = [70, 275, 520, 775];
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
 
@@ -2597,38 +2597,35 @@ export async function _renderShareCanvas(format) {
       ctx.fillText(`${s[1]} ${p.sentCounts[s[0]] || 0}`, colPositions[0] + swW + 8, ly + 1);
     });
 
-    /* Col 2: Book Length & Volume */
-    col3Items.slice(0, 4).forEach((txt, idx) => {
-      const ly = colTopY + idx * colRowGap;
-      ctx.font = "500 " + colFontPx + "px 'DM Mono', monospace";
-      ctx.fillStyle = 'rgba(61,43,31,0.78)';
-      ctx.fillText(txt, colPositions[1], ly + 1);
+    /* Col 2: Stacked Icon Legend (right of Sentiment) */
+    const emFont = colFontPx + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',serif";
+    const txFont = "500 " + colFontPx + "px 'DM Mono', monospace";
+    legIcons.slice(0, 4).forEach((it, ci) => {
+      const ly = colTopY + ci * colRowGap;
+      const lbl = shortLbl[it[0]] || it[1];
+      ctx.font = emFont;
+      const ew = ctx.measureText(it[0]).width;
+      ctx.fillStyle = 'rgba(61,43,31,0.85)';
+      ctx.fillText(it[0], colPositions[1], ly);
+      ctx.font = txFont;
+      ctx.fillStyle = 'rgba(61,43,31,0.75)';
+      ctx.fillText(lbl, colPositions[1] + ew + 7, ly + 1);
     });
 
-    /* Col 3: Reading Pace & Top Author */
-    col4Items.slice(0, 4).forEach((txt, idx) => {
+    /* Col 3: Book Length & Volume */
+    col3Items.slice(0, 4).forEach((txt, idx) => {
       const ly = colTopY + idx * colRowGap;
       ctx.font = "500 " + colFontPx + "px 'DM Mono', monospace";
       ctx.fillStyle = 'rgba(61,43,31,0.78)';
       ctx.fillText(txt, colPositions[2], ly + 1);
     });
 
-    /* Col 4: Far-Right Stacked Icon Legend (with BotY) */
-    const emFont = colFontPx + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',serif";
-    const txFont = "500 " + colFontPx + "px 'DM Mono', monospace";
-    legIcons.slice(0, 4).forEach((it, ci) => {
-      const ly = colTopY + ci * colRowGap;
-      const lbl = shortLbl[it[0]] || it[1];
-      ctx.font = txFont;
-      const tw = ctx.measureText(lbl).width;
-      ctx.font = emFont;
-      const ew = ctx.measureText(it[0]).width;
-      const rx = W - 70;
-      ctx.fillStyle = 'rgba(61,43,31,0.85)';
-      ctx.fillText(it[0], rx - tw - 7 - ew, ly);
-      ctx.font = txFont;
-      ctx.fillStyle = 'rgba(61,43,31,0.75)';
-      ctx.fillText(lbl, rx - tw, ly + 1);
+    /* Col 4: Reading Pace & Top Author (flush right or clean 4th col) */
+    col4Items.slice(0, 4).forEach((txt, idx) => {
+      const ly = colTopY + idx * colRowGap;
+      ctx.font = "500 " + colFontPx + "px 'DM Mono', monospace";
+      ctx.fillStyle = 'rgba(61,43,31,0.78)';
+      ctx.fillText(txt, colPositions[3], ly + 1);
     });
 
     ctx.textBaseline = 'alphabetic';
