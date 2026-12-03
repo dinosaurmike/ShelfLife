@@ -2046,6 +2046,7 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
 
     let bx = x;
     const monthMarkers = [];
+    const monthDividers = [];
     let lastMarkedMonth = '';
     const pendingIcons = [];
 
@@ -2180,17 +2181,9 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
         pendingIcons.push({ emoji: _icons[k], cx: _cx, cy: _startCy + k * _step, size: _iconSize });
       }
 
-      /* Thin tasteful divider line in the center of the gap between different months */
+      /* Record divider X in the center of the gap between different months (drawn on the plank below) */
       if (gaps[i] > 0) {
-        const sepX = bx + sw + gaps[i] / 2;
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(sepX, ry + Math.round(topGap * 0.55));
-        ctx.lineTo(sepX, plankY);
-        ctx.strokeStyle = 'rgba(139, 99, 67, 0.26)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        ctx.restore();
+        monthDividers.push(bx + sw + gaps[i] / 2);
       }
 
       bx += sw + (gaps[i] || 0);
@@ -2208,6 +2201,20 @@ export function _drawShareShelf(ctx, books, x, y, w, h, crownedId) {
     ctx.fillRect(x - 6, plankY, w + 12, PLANK);
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.fillRect(x - 6, plankY, w + 12, 2);
+
+    /* Thin vertical month dividers on the oak plank */
+    if (monthDividers.length) {
+      ctx.save();
+      monthDividers.forEach(sepX => {
+        ctx.beginPath();
+        ctx.moveTo(sepX, plankY + 3);
+        ctx.lineTo(sepX, plankY + PLANK - 3);
+        ctx.strokeStyle = 'rgba(252, 243, 227, 0.42)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
 
     /* month markers centered under each month's books on the plank */
     if (monthMarkers.length) {
