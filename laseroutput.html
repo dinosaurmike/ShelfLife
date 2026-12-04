@@ -84,6 +84,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="hershey.js"></script>
   <script src="qrcode.js"></script>
+  <script src="libs/opentype.min.js"></script>
 </head>
   <body>
     <div id="authGate" class="auth-gate" style="display:none;">
@@ -314,6 +315,92 @@
 
     let currentBooksData = [];
     let globalTargetShelfId = 'DEMO';
+
+    window._laserFonts = { playfair: null, impact: null };
+    let _laserFontsPromise = null;
+
+    function ensureLaserFontsLoaded() {
+      if (window._laserFonts.playfair && window._laserFonts.impact) {
+        return Promise.resolve(window._laserFonts);
+      }
+      if (_laserFontsPromise) return _laserFontsPromise;
+      if (typeof opentype === 'undefined') return Promise.resolve(window._laserFonts);
+
+      const loadFont = (url) => new Promise((resolve) => {
+        opentype.load(url, (err, font) => {
+          if (err) {
+            console.warn('[LaserOutput] Font load warning:', url, err);
+            resolve(null);
+          } else {
+            resolve(font);
+          }
+        });
+      });
+
+      _laserFontsPromise = Promise.all([
+        loadFont('libs/fonts/PlayfairDisplay-BoldItalic.ttf'),
+        loadFont('libs/fonts/Anton-Regular.ttf')
+      ]).then(([pf, imp]) => {
+        window._laserFonts.playfair = pf;
+        window._laserFonts.impact = imp;
+        if (currentBooksData && currentBooksData.length > 0 && typeof updateSVG === 'function') {
+          updateSVG();
+        }
+        return window._laserFonts;
+      });
+      return _laserFontsPromise;
+    }
+
+    // Preload vector fonts immediately
+    ensureLaserFontsLoaded();
+
+    function decodeSvgEntities(str) {
+      return String(str || '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;/g, "'");
+    }
+
+    function renderOutlineText(textStr, fontKey, fontSize, textAnchor = 'middle', x = 0, y = 0, strokeColor = 'rgb(0,255,0)', maxWidth = null) {
+      const raw = decodeSvgEntities(textStr);
+      if (!raw.trim()) return '';
+      const font = window._laserFonts && window._laserFonts[fontKey];
+      if (!font) {
+        return `<text x="${x}" y="${y}" style="font-size: ${fontSize}px; text-anchor: ${textAnchor}; dominant-baseline: central; fill: none; stroke: ${strokeColor}; stroke-width: 1px; vector-effect: non-scaling-stroke;">${textStr}</text>`;
+      }
+
+      let effSize = fontSize;
+      let path = font.getPath(raw, 0, 0, effSize);
+      let bb = path.getBoundingBox();
+      const w = Math.max(0.01, bb.x2 - bb.x1);
+      if (maxWidth && w > maxWidth) {
+        effSize = effSize * (maxWidth / w);
+        path = font.getPath(raw, 0, 0, effSize);
+        bb = path.getBoundingBox();
+      }
+
+      let ox = x;
+      if (textAnchor === 'middle') ox = x - (bb.x1 + bb.x2) / 2;
+      else if (textAnchor === 'end') ox = x - bb.x2;
+      else ox = x - bb.x1;
+
+      const oy = y - (bb.y1 + bb.y2) / 2;
+      const finalPath = font.getPath(raw, ox, oy, effSize);
+      const d = finalPath.toPathData(2);
+      if (!d) return '';
+      return `<path d="${d}" fill="none" stroke="${strokeColor}" style="stroke-width: 1px; vector-effect: non-scaling-stroke;" />`;
+    }
+
+    function renderAldusLeafPath(size = 180, strokeColor = 'black') {
+      const s = size / 40;
+      const d = `M ${(-18 * s).toFixed(2)} ${(4 * s).toFixed(2)} C ${(-14 * s).toFixed(2)} ${(-4 * s).toFixed(2)}, ${(-8 * s).toFixed(2)} ${(-3 * s).toFixed(2)}, ${(-6 * s).toFixed(2)} ${(1 * s).toFixed(2)} ` +
+                `M ${(-6 * s).toFixed(2)} 0 C ${(-2 * s).toFixed(2)} ${(-11 * s).toFixed(2)}, ${(8 * s).toFixed(2)} ${(-10 * s).toFixed(2)}, ${(18 * s).toFixed(2)} 0 ` +
+                `C ${(8 * s).toFixed(2)} ${(10 * s).toFixed(2)}, ${(-2 * s).toFixed(2)} ${(11 * s).toFixed(2)}, ${(-6 * s).toFixed(2)} 0 Z ` +
+                `M ${(-4 * s).toFixed(2)} 0 Q ${(4 * s).toFixed(2)} ${(-1 * s).toFixed(2)} ${(14 * s).toFixed(2)} 0`;
+      return `<path d="${d}" fill="none" stroke="${strokeColor}" style="stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round;" />`;
+    }
 
     function renderHersheyText(textStr, fontSize = 150, textAnchor = 'start', strokeClass = 'str1', kerning = 8, forceUpper = true, maxWidth = null, smallCaps = false) {
         if (!textStr || !window.HERSHEY || !window.HERSHEY['futural']) {
@@ -1030,7 +1117,7 @@
             }
 
             shelfElements += `        <g transform="translate(${centerX}, ${BASELINE_Y + 180})">\n`;
-            shelfElements += `            <text x="0" y="0" style="font-size: ${fontSize}px; font-weight: 700; font-family: 'Playfair Display', Georgia, serif; font-style: italic; text-anchor: middle; dominant-baseline: central; fill: none; stroke: rgb(0,255,0); stroke-width: 1px; vector-effect: non-scaling-stroke;">${block.month.toUpperCase()}</text>\n`;
+            shelfElements += `            ${renderOutlineText(block.month.toUpperCase(), 'playfair', fontSize, 'middle', 0, 0, 'rgb(0,255,0)', maxAllowedWidth)}\n`;
             shelfElements += `        </g>\n`;
           
           let bookmarkWidth = 350;
@@ -1160,7 +1247,7 @@
                   let authorY = totalH/2 - authorH/2;
                   
 bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.h / 2 + textCenterOffset}) rotate(-90)">\n`;
-                bookElements += `    <g transform="translate(0, ${titleY})"><text x="0" y="0" style="font-size: ${titleFontSize}px; font-weight: 700; font-family: 'Impact', 'Arial Black', sans-serif; font-style: normal; text-anchor: middle; dominant-baseline: central; fill: none; stroke: rgb(0,255,0); stroke-width: 1px; vector-effect: non-scaling-stroke;">${titleClean}</text></g>\n`;
+                bookElements += `    <g transform="translate(0, ${titleY})">${renderOutlineText(titleClean, 'impact', titleFontSize, 'middle', 0, 0, 'rgb(0,255,0)', maxTextLen)}</g>\n`;
                 bookElements += `    <g transform="translate(0, ${authorY})">${renderHersheyText(authorClean, authorFontSize, 'middle', 'str1', 8, false, maxTextLen, false)}</g>\n`;
                 bookElements += `  </g>\n`;
           }
@@ -1515,10 +1602,10 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
           
           <!-- Bookshelf Hedras -->
             <g transform="translate(${INNER_X + 130}, ${BASELINE_Y + 240}) scale(-1, 1)">
-              <text x="0" y="0" style="font-size: 180px; font-family: 'Playfair Display', Georgia, serif; text-anchor: middle; dominant-baseline: central; fill: none; stroke: black; stroke-width: 1px; vector-effect: non-scaling-stroke;">&#x2767;</text>
+              ${renderAldusLeafPath(180, 'black')}
             </g>
             <g transform="translate(${INNER_X + INNER_W - 130}, ${BASELINE_Y + 240})">
-              <text x="0" y="0" style="font-size: 180px; font-family: 'Playfair Display', Georgia, serif; text-anchor: middle; dominant-baseline: central; fill: none; stroke: black; stroke-width: 1px; vector-effect: non-scaling-stroke;">&#x2767;</text>
+              ${renderAldusLeafPath(180, 'black')}
             </g>
         
         <!-- Background Doodles -->
@@ -1528,10 +1615,10 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
         
         <!-- Engraved Header -->
           ${headerFlourishes}
-        <text x="${headerCenterX - stackOffset}" y="${OUTER_Y + 750}" style="font-size: ${nameFontSize}px; font-weight: 700; font-family: 'Playfair Display', Georgia, serif; font-style: italic; text-anchor: end; dominant-baseline: central; fill: none; stroke: rgb(0,255,0); stroke-width: 1px; vector-effect: non-scaling-stroke;">${ownerName.toUpperCase()}</text>
-        <text x="${headerCenterX}" y="${OUTER_Y + 630}" style="font-size: 300px; font-weight: 700; font-family: 'Playfair Display', Georgia, serif; font-style: italic; text-anchor: middle; dominant-baseline: central; fill: none; stroke: rgb(0,255,0); stroke-width: 1px; vector-effect: non-scaling-stroke;">READING</text>
-        <text x="${headerCenterX}" y="${OUTER_Y + 870}" style="font-size: 300px; font-weight: 700; font-family: 'Playfair Display', Georgia, serif; font-style: italic; text-anchor: middle; dominant-baseline: central; fill: none; stroke: rgb(0,255,0); stroke-width: 1px; vector-effect: non-scaling-stroke;">RECORD</text>
-        <text x="${headerCenterX + stackOffset}" y="${OUTER_Y + 750}" style="font-size: 800px; font-weight: 700; font-family: 'Playfair Display', Georgia, serif; font-style: italic; text-anchor: start; dominant-baseline: central; fill: none; stroke: rgb(0,255,0); stroke-width: 1px; vector-effect: non-scaling-stroke;">${year}</text>
+        ${renderOutlineText(ownerName.toUpperCase(), 'playfair', nameFontSize, 'end', headerCenterX - stackOffset, OUTER_Y + 750, 'rgb(0,255,0)')}
+        ${renderOutlineText('READING', 'playfair', 300, 'middle', headerCenterX, OUTER_Y + 630, 'rgb(0,255,0)')}
+        ${renderOutlineText('RECORD', 'playfair', 300, 'middle', headerCenterX, OUTER_Y + 870, 'rgb(0,255,0)')}
+        ${renderOutlineText(String(year), 'playfair', 800, 'start', headerCenterX + stackOffset, OUTER_Y + 750, 'rgb(0,255,0)')}
         
         <!-- Book Details -->
         ${bookElements}
@@ -1602,7 +1689,9 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
       container.innerHTML = svg;
     }
 
-    function downloadSVG() {
+    async function downloadSVG() {
+        await ensureLaserFontsLoaded();
+        if (currentBooksData && currentBooksData.length > 0 && typeof updateSVG === 'function') updateSVG();
         const container = document.getElementById('svgContainer');
         const svgElement = container.querySelector('svg');
         if (!svgElement) return;
