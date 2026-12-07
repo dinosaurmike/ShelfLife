@@ -1127,7 +1127,9 @@
           let bStartY = BASELINE_Y + 360;
           shelfElements += `        <polygon class="str1" points="${bStartX},${bStartY} ${bStartX},${bStartY + bookmarkHeight} ${centerX},${bStartY + bookmarkHeight - vCut} ${bStartX + bookmarkWidth},${bStartY + bookmarkHeight} ${bStartX + bookmarkWidth},${bStartY}" />\n`;
           let outset = 30;
-          shelfElements += `        <polygon class="str1" points="${bStartX-outset},${bStartY} ${bStartX-outset},${bStartY+bookmarkHeight+outset} ${centerX},${bStartY+bookmarkHeight+outset-vCut} ${bStartX+bookmarkWidth+outset},${bStartY+bookmarkHeight+outset} ${bStartX+bookmarkWidth+outset},${bStartY}" />\n`;
+          shelfElements += `        <polyline class="str1" points="${bStartX-outset},${bStartY} ${bStartX-outset},${bStartY+bookmarkHeight+outset} ${centerX},${bStartY+bookmarkHeight+outset-vCut} ${bStartX+bookmarkWidth+outset},${bStartY+bookmarkHeight+outset} ${bStartX+bookmarkWidth+outset},${bStartY}" />\n`;
+          shelfElements += `        <line class="str1" x1="${bStartX-outset}" y1="${bStartY}" x2="${bStartX}" y2="${bStartY}" />\n`;
+          shelfElements += `        <line class="str1" x1="${bStartX+bookmarkWidth}" y1="${bStartY}" x2="${bStartX+bookmarkWidth+outset}" y2="${bStartY}" />\n`;
           
           let countStr = block.word_count >= 1000000 ? (block.word_count / 1000000).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(block.word_count / 1000) + 'K';
           let centerY = bStartY + (bookmarkHeight / 2) - (vCut / 2);
@@ -1711,6 +1713,103 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
       container.innerHTML = svg;
     }
 
+    function deduplicateLaserSVG(svgRoot) {
+        if (!svgRoot) return;
+        const eps = 0.5;
+        const roundKey = (v) => Math.round(Number(v) * 100) / 100;
+
+        // 1. Merge overlapping / collinear <line> segments per parent group + stroke class
+        const parents = new Set();
+        svgRoot.querySelectorAll('line').forEach(el => {
+            if (el.parentElement) parents.add(el.parentElement);
+        });
+
+        parents.forEach(parent => {
+            const directLines = Array.from(parent.children).filter(el => el.tagName && el.tagName.toLowerCase() === 'line');
+            if (directLines.length < 2) return;
+
+            const vertBuckets = new Map();
+            const horizBuckets = new Map();
+            const diagSeen = new Set();
+
+            directLines.forEach(ln => {
+                const x1 = parseFloat(ln.getAttribute('x1'));
+                const y1 = parseFloat(ln.getAttribute('y1'));
+                const x2 = parseFloat(ln.getAttribute('x2'));
+                const y2 = parseFloat(ln.getAttribute('y2'));
+                if ([x1, y1, x2, y2].some(isNaN)) return;
+
+                const styleKey = (ln.getAttribute('class') || '') + '|' + (ln.getAttribute('stroke') || '');
+
+                if (Math.abs(x1 - x2) <= eps) {
+                    const bucketKey = styleKey + '|V|' + roundKey((x1 + x2) / 2);
+                    if (!vertBuckets.has(bucketKey)) vertBuckets.set(bucketKey, []);
+                    vertBuckets.get(bucketKey).push({ el: ln, a: Math.min(y1, y2), b: Math.max(y1, y2), fixed: (x1 + x2) / 2 });
+                } else if (Math.abs(y1 - y2) <= eps) {
+                    const bucketKey = styleKey + '|H|' + roundKey((y1 + y2) / 2);
+                    if (!horizBuckets.has(bucketKey)) horizBuckets.set(bucketKey, []);
+                    horizBuckets.get(bucketKey).push({ el: ln, a: Math.min(x1, x2), b: Math.max(x1, x2), fixed: (y1 + y2) / 2 });
+                } else {
+                    const p1 = `${roundKey(x1)},${roundKey(y1)}`;
+                    const p2 = `${roundKey(x2)},${roundKey(y2)}`;
+                    const dKey = styleKey + '|D|' + (p1 < p2 ? `${p1}-${p2}` : `${p2}-${p1}`);
+                    if (diagSeen.has(dKey)) ln.remove();
+                    else diagSeen.add(dKey);
+                }
+            });
+
+            const mergeIntervals = (buckets, isVert) => {
+                buckets.forEach(items => {
+                    if (items.length < 2) return;
+                    items.sort((u, v) => u.a - v.a);
+                    let cur = items[0];
+                    for (let i = 1; i < items.length; i++) {
+                        const nxt = items[i];
+                        if (nxt.a <= cur.b + eps) {
+                            cur.b = Math.max(cur.b, nxt.b);
+                            nxt.el.remove();
+                        } else {
+                            if (isVert) {
+                                cur.el.setAttribute('y1', cur.a);
+                                cur.el.setAttribute('y2', cur.b);
+                            } else {
+                                cur.el.setAttribute('x1', cur.a);
+                                cur.el.setAttribute('x2', cur.b);
+                            }
+                            cur = nxt;
+                        }
+                    }
+                    if (isVert) {
+                        cur.el.setAttribute('y1', cur.a);
+                        cur.el.setAttribute('y2', cur.b);
+                    } else {
+                        cur.el.setAttribute('x1', cur.a);
+                        cur.el.setAttribute('x2', cur.b);
+                    }
+                });
+            };
+
+            mergeIntervals(vertBuckets, true);
+            mergeIntervals(horizBuckets, false);
+        });
+
+        // 2. Deduplicate identical <path d="..."> or <polygon points="..."> within the same parent
+        const pathParents = new Set();
+        svgRoot.querySelectorAll('path, polygon, polyline, rect, circle').forEach(el => {
+            if (el.parentElement) pathParents.add(el.parentElement);
+        });
+        pathParents.forEach(parent => {
+            const seen = new Set();
+            Array.from(parent.children).forEach(el => {
+                const tag = el.tagName ? el.tagName.toLowerCase() : '';
+                if (!['path', 'polygon', 'polyline', 'rect', 'circle'].includes(tag)) return;
+                const sig = tag + '|' + (el.getAttribute('class') || '') + '|' + (el.getAttribute('d') || el.getAttribute('points') || `${el.getAttribute('x')},${el.getAttribute('y')},${el.getAttribute('width')},${el.getAttribute('height')}`);
+                if (seen.has(sig)) el.remove();
+                else seen.add(sig);
+            });
+        });
+    }
+
     async function downloadSVG() {
         await ensureLaserFontsLoaded();
         if (currentBooksData && currentBooksData.length > 0 && typeof updateSVG === 'function') updateSVG();
@@ -1723,6 +1822,8 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
         
         const ruler = clone.querySelector('#ruler');
         if (ruler) ruler.remove();
+
+        deduplicateLaserSVG(clone);
         
         // Enforce hairlines for laser cutting on export!
         let finalSVGHTML = clone.outerHTML.replace(/stroke-width:\s*1px/g, 'stroke-width: 0.001in');
