@@ -1168,11 +1168,23 @@
           if (!b.isGap) {
                 let topBandY = BASELINE_Y - b.h + 60;
                 let bottomBandY = BASELINE_Y - 60;
+                let inset = Math.max(15, b.w * 0.08);
                 bookElements += `  <line class="str1" x1="${currX - b.w}" y1="${topBandY}" x2="${currX}" y2="${topBandY}" />\n`;
                 bookElements += `  <line class="str1" x1="${currX - b.w}" y1="${bottomBandY}" x2="${currX}" y2="${bottomBandY}" />\n`;
-                let inset = Math.max(15, b.w * 0.08);
-                  bookElements += `  <line class="str1" x1="${currX - b.w}" y1="${topBandY}" x2="${currX - b.w}" y2="${bottomBandY}" />\n`;
-                  bookElements += `  <line class="str1" x1="${currX}" y1="${topBandY}" x2="${currX}" y2="${bottomBandY}" />\n`;
+                let leftNeighbor = (i > 0 && !books[i - 1].isGap) ? books[i - 1] : null;
+                let rightNeighbor = (i < books.length - 1 && !books[i + 1].isGap) ? books[i + 1] : null;
+                if (leftNeighbor) {
+                    let leftStartY = Math.max(topBandY, BASELINE_Y - leftNeighbor.h + 60);
+                    if (leftStartY < bottomBandY) {
+                        bookElements += `  <line class="str1" x1="${currX - b.w}" y1="${leftStartY}" x2="${currX - b.w}" y2="${bottomBandY}" />\n`;
+                    }
+                }
+                if (rightNeighbor) {
+                    let rightStartY = Math.max(topBandY, BASELINE_Y - rightNeighbor.h + 60);
+                    if (rightStartY < bottomBandY) {
+                        bookElements += `  <line class="str1" x1="${currX}" y1="${rightStartY}" x2="${currX}" y2="${bottomBandY}" />\n`;
+                    }
+                }
                 
                 let titleClean = b.title.replace(/&/g, '&amp;');
                 let authorClean = b.author.replace(/&/g, '&amp;');
@@ -1306,7 +1318,20 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
                   
               
               let pathD = '';
-              for (let r = 0; r < qr.getModuleCount(); r++) for (let c = 0; c < qr.getModuleCount(); c++) if (qr.isDark(r, c)) pathD += `M ${c*qrModSize},${r*qrModSize} h ${qrModSize} v ${qrModSize} h -${qrModSize} Z `;
+              const modN = qr.getModuleCount();
+              for (let r = 0; r < modN; r++) {
+                let c = 0;
+                while (c < modN) {
+                  if (qr.isDark(r, c)) {
+                    const cStart = c;
+                    while (c < modN && qr.isDark(r, c)) c++;
+                    const runW = (c - cStart) * qrModSize;
+                    pathD += `M ${(cStart * qrModSize).toFixed(2)},${(r * qrModSize).toFixed(2)} h ${runW.toFixed(2)} v ${qrModSize.toFixed(2)} h -${runW.toFixed(2)} Z `;
+                  } else {
+                    c++;
+                  }
+                }
+              }
               qrCodeSVG += `  <path style="fill:black; stroke:none;" d="${pathD}" />\n</g>\n`;
               
               
@@ -1615,42 +1640,53 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
             .str3 {stroke:rgb(0,255,0);stroke-width:1px;vector-effect:non-scaling-stroke;fill:none;}
             .fil0 {fill:none}
         </style>
-        <path class="str2" d="${outerPath}" />
-        <path class="str0" d="${offsetPath}" />
-        
-        <!-- Inner Diorama Window Cutout -->
-        <path class="str2" d="${innerPath}" />
-        
-        <!-- Inner Offset (Blue) -->
-        <path class="str0" d="${innerOffsetPath}" />
-          
-          <!-- Bookshelf Hedras -->
-            <g transform="translate(${INNER_X + 130}, ${BASELINE_Y + 240}) scale(-1, 1)">
-              ${renderAldusLeafPath(180, 'black')}
-            </g>
-            <g transform="translate(${INNER_X + INNER_W - 130}, ${BASELINE_Y + 240})">
-              ${renderAldusLeafPath(180, 'black')}
-            </g>
-        
+        <g id="layer-cut-borders">
+          <path class="str2" d="${outerPath}" />
+          <!-- Inner Diorama Window Cutout -->
+          <path class="str2" d="${innerPath}" />
+        </g>
+
+        <g id="layer-offset-borders">
+          <path class="str0" d="${offsetPath}" />
+          <!-- Inner Offset -->
+          <path class="str0" d="${innerOffsetPath}" />
+        </g>
+
+        <g id="layer-hedras">
+          <g transform="translate(${INNER_X + 130}, ${BASELINE_Y + 240}) scale(-1, 1)">
+            ${renderAldusLeafPath(180, 'black')}
+          </g>
+          <g transform="translate(${INNER_X + INNER_W - 130}, ${BASELINE_Y + 240})">
+            ${renderAldusLeafPath(180, 'black')}
+          </g>
+        </g>
+
         <!-- Background Doodles -->
-        <g clip-path="url(#doodle-mask)">
+        <g id="layer-doodles" clip-path="url(#doodle-mask)">
            ${procedurals}
         </g>
-        
+
         <!-- Engraved Header -->
+        <g id="layer-header">
           ${headerFlourishes}
-        ${renderOutlineText(ownerName.toUpperCase(), 'playfair', nameFontSize, 'end', headerCenterX - stackOffset, OUTER_Y + 750, 'rgb(0,255,0)')}
-        ${renderOutlineText('READING', 'playfair', 300, 'middle', headerCenterX, OUTER_Y + 630, 'rgb(0,255,0)')}
-        ${renderOutlineText('RECORD', 'playfair', 300, 'middle', headerCenterX, OUTER_Y + 870, 'rgb(0,255,0)')}
-        ${renderOutlineText(String(year), 'playfair', 800, 'start', headerCenterX + stackOffset, OUTER_Y + 750, 'rgb(0,255,0)')}
-        
+          ${renderOutlineText(ownerName.toUpperCase(), 'playfair', nameFontSize, 'end', headerCenterX - stackOffset, OUTER_Y + 750, 'rgb(0,255,0)')}
+          ${renderOutlineText('READING', 'playfair', 300, 'middle', headerCenterX, OUTER_Y + 630, 'rgb(0,255,0)')}
+          ${renderOutlineText('RECORD', 'playfair', 300, 'middle', headerCenterX, OUTER_Y + 870, 'rgb(0,255,0)')}
+          ${renderOutlineText(String(year), 'playfair', 800, 'start', headerCenterX + stackOffset, OUTER_Y + 750, 'rgb(0,255,0)')}
+        </g>
+
         <!-- Book Details -->
-        ${bookElements}
-        
+        <g id="layer-books">
+          ${bookElements}
+        </g>
+
         <!-- Shelf and Months -->
-        ${shelfElements}
-        
-        <!-- Details -->
+        <g id="layer-shelves-months">
+          ${shelfElements}
+        </g>
+
+        <!-- Details & QR/Stats -->
+        <g id="layer-tagline-qr-stats">
           <!-- We generate be true to yourshelf dynamically to italicize shelf -->
           ${(() => {
               let text1 = "be true to your";
@@ -1683,6 +1719,7 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
                      `</g>`;
           })()}
           ${qrCodeSVG}
+        </g>
         
         <!-- UI Rulers (Not Exported) -->
         <g id="ruler" style="font-family: 'DM Mono', monospace, sans-serif; font-size: 160px; vector-effect: non-scaling-stroke;">
