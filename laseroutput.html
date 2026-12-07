@@ -1199,11 +1199,13 @@
                   }
                   
                   let titleFontSize = 250;
-                  let authorFontSize = 22; // Hardcoded fixed uniform size for all authors!
                   
                   let insetWidth = Math.max(15, b.w * 0.08);
                   let availableW = b.w - (2 * insetWidth) - 4;
                   if (availableW < 10) availableW = 10;
+
+                  // Larger, laser-readable author size that scales gently on narrow spines so book title stays prominent
+                  let authorFontSize = Math.max(20, Math.min(40, Math.round(availableW * 0.26)));
                   
                   let maxTextLen = b.h - 180;
                   if (hasCrown || hasStar) maxTextLen = b.h - 300;
@@ -1429,56 +1431,76 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
       
       let canvas = document.createElement("canvas");
       let ctx = canvas.getContext("2d");
+      let pfFont = window._laserFonts && window._laserFonts.playfair;
+      let measureExact = (str, fSize) => {
+        if (pfFont && str) {
+          let bb = pfFont.getPath(str, 0, 0, fSize).getBoundingBox();
+          return {
+            w: Math.max(1, bb.x2 - bb.x1),
+            h: Math.max(1, bb.y2 - bb.y1),
+            top: -bb.y1,
+            bot: bb.y2
+          };
+        }
+        return null;
+      };
+
       let namePart = ownerName.toUpperCase();
       ctx.font = "italic 700 800px 'Playfair Display', Georgia, serif";
-      let wName = Math.max(ctx.measureText(namePart).width || 0, namePart.length * 450);
+      let pfNameM = measureExact(namePart, 800);
+      let wName = pfNameM ? pfNameM.w : Math.max(ctx.measureText(namePart).width || 0, namePart.length * 450);
       let stackOffset = 1000;
       let maxNameWidth = (OUTER_W / 2) - stackOffset - 200;
       let nameScale = Math.min(1, maxNameWidth / wName);
       let nameFontSize = Math.floor(800 * nameScale);
       let scaledNameWidth = wName * nameScale;
-      
-      let wYear = Math.max(ctx.measureText(year.toString()).width || 0, 4 * 450);
-      let asc = 300;
-      let desc = 400;
+
+      let pfYearM = measureExact(year.toString(), 800);
+      let wYear = pfYearM ? pfYearM.w : Math.max(ctx.measureText(year.toString()).width || 0, 4 * 450);
+      let asc = pfYearM ? pfYearM.h * 0.5 : 300;
+      let desc = pfYearM ? pfYearM.h * 0.5 : 400;
       
       let cx = OUTER_X + OUTER_W / 2;
-      // Center the entire title block ("TEST USER ... 2026") so left and right flourish lines are identical in length
+      // Center the entire title block so left and right flourish lines are identical in length
       let headerShift = (scaledNameWidth - wYear) / 2;
       let headerCenterX = cx + headerShift;
       
       let headerMasks = [];
+      let textHug = 24;
         
-        let readW = Math.max(ctx.measureText("READING").width || 0, 7 * 200);
-        headerMasks.push({ minX: headerCenterX - readW/2 - rSetback, maxX: headerCenterX + readW/2 + rSetback, minY: (OUTER_Y + 630) - 150 - rSetback, maxY: (OUTER_Y + 630) + 150 + rSetback });
+      let pfReadM = measureExact("READING", 300);
+      let readW = pfReadM ? pfReadM.w : Math.max(ctx.measureText("READING").width || 0, 7 * 200);
+      let readHalfH = pfReadM ? pfReadM.h / 2 : 120;
+      headerMasks.push({ minX: headerCenterX - readW/2 - textHug, maxX: headerCenterX + readW/2 + textHug, minY: (OUTER_Y + 630) - readHalfH - textHug, maxY: (OUTER_Y + 630) + readHalfH + textHug });
         
-        let recordW = Math.max(ctx.measureText("RECORD").width || 0, 6 * 200);
-        headerMasks.push({ minX: headerCenterX - recordW/2 - rSetback, maxX: headerCenterX + recordW/2 + rSetback, minY: (OUTER_Y + 870) - 150 - rSetback, maxY: (OUTER_Y + 870) + 150 + rSetback });
+      let pfRecordM = measureExact("RECORD", 300);
+      let recordW = pfRecordM ? pfRecordM.w : Math.max(ctx.measureText("RECORD").width || 0, 6 * 200);
+      let recordHalfH = pfRecordM ? pfRecordM.h / 2 : 120;
+      headerMasks.push({ minX: headerCenterX - recordW/2 - textHug, maxX: headerCenterX + recordW/2 + textHug, minY: (OUTER_Y + 870) - recordHalfH - textHug, maxY: (OUTER_Y + 870) + recordHalfH + textHug });
         
-        headerMasks.push({ minX: headerCenterX + stackOffset - rSetback, maxX: headerCenterX + stackOffset + wYear + rSetback, minY: (OUTER_Y + 750) - asc - rSetback, maxY: (OUTER_Y + 750) + desc + rSetback });
+      headerMasks.push({ minX: headerCenterX + stackOffset - textHug, maxX: headerCenterX + stackOffset + wYear + textHug, minY: (OUTER_Y + 750) - asc - textHug, maxY: (OUTER_Y + 750) + desc + textHug });
         
-        let nameWords = namePart.split(' ');
-        let startNameX = headerCenterX - stackOffset - scaledNameWidth;
-        let prefix = "";
-        let wordSetbackX = 15; 
+      let nameWords = namePart.split(/\s+/).filter(Boolean);
+      let startNameX = headerCenterX - stackOffset - scaledNameWidth;
+      let nameHalfH = pfNameM ? (pfNameM.h * nameScale) / 2 : (asc * nameScale);
+      let prefix = "";
+      let wordSetbackX = 16;
         
-        for (let i = 0; i < nameWords.length; i++) {
-            let word = nameWords[i];
+      for (let i = 0; i < nameWords.length; i++) {
+          let word = nameWords[i];
+          let prefixW = prefix ? ((measureExact(prefix, nameFontSize)?.w) ?? (ctx.measureText(prefix).width * nameScale || prefix.length * 450 * nameScale)) : 0;
+          let wordM = measureExact(word, nameFontSize);
+          let wordW = wordM ? wordM.w : (ctx.measureText(word).width * nameScale || word.length * 450 * nameScale);
+          let wHalfH = wordM ? wordM.h / 2 : nameHalfH;
             
-            let prefixW = ctx.measureText(prefix).width * nameScale;
-            if (!prefixW) prefixW = prefix.length * 450 * nameScale;
-            
-            let wordW = ctx.measureText(word).width * nameScale;
-            if (!wordW) wordW = word.length * 450 * nameScale;
-            
-            headerMasks.push({
-                minX: startNameX + prefixW - wordSetbackX,
-                maxX: startNameX + prefixW + wordW + wordSetbackX,
-                minY: (OUTER_Y + 750) - asc - rSetback,
-                maxY: (OUTER_Y + 750) + desc + rSetback
-            });
-            prefix += word + " ";
-        }
+          headerMasks.push({
+              minX: startNameX + prefixW - wordSetbackX,
+              maxX: startNameX + prefixW + wordW + wordSetbackX,
+              minY: (OUTER_Y + 750) - wHalfH - textHug,
+              maxY: (OUTER_Y + 750) + wHalfH + textHug
+          });
+          prefix += word + " ";
+      }
         
         // --- ADD FLOURISHES ---
         let headerFlourishes = "";
