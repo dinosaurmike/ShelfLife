@@ -1204,8 +1204,8 @@
                   let availableW = b.w - (2 * insetWidth) - 4;
                   if (availableW < 10) availableW = 10;
 
-                  // Larger, laser-readable author size that scales gently on narrow spines so book title stays prominent
-                  let authorFontSize = Math.max(20, Math.min(40, Math.round(availableW * 0.26)));
+                  // Larger, laser-readable author size (up to 60px) while keeping book title prominent
+                  let authorFontSize = Math.max(24, Math.min(60, Math.round(availableW * 0.33)));
                   
                   let maxTextLen = b.h - 180;
                   if (hasCrown || hasStar) maxTextLen = b.h - 300;
