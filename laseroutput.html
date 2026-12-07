@@ -152,6 +152,14 @@
       <label class="checkbox-group" style="color: #888;">
         <input type="checkbox" id="chkExcludeMissingData" onchange="updateSVG()"> Exclude Missing Data
       </label>
+      <div class="input-group" style="margin-top: 6px;">
+        <label>Display Mount</label>
+        <select id="mountType" onchange="updateSVG()" style="padding: 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-input);">
+            <option value="none">None (Clean Frame)</option>
+            <option value="keyholes">Wall-Mount Keyholes</option>
+            <option value="easel">Desk-Stand Easel Feet (3mm)</option>
+        </select>
+      </div>
       <button class="btn btn-primary" onclick="downloadSVG()">Export SVG</button>
     </div>
   </div>
@@ -1270,6 +1278,53 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
           currX -= b.w;
       }
       
+      const mountType = (document.getElementById('mountType')?.value || 'none');
+      let mountCutPaths = '';
+      let mountMasks = [];
+      if (mountType === 'keyholes') {
+        const khPositions = [OUTER_X + 380, OUTER_X + OUTER_W - 380];
+        const khY = OUTER_Y + 380;
+        const R = 115; // ~0.24" screw-head circle
+        const sw = 48; // ~0.10" shaft half-width
+        const dx = Math.sqrt(R * R - sw * sw);
+        const slotTopY = khY - 220;
+        khPositions.forEach(kx => {
+          const d = `M ${kx - sw} ${khY - dx} ` +
+                    `L ${kx - sw} ${slotTopY + sw} ` +
+                    `A ${sw} ${sw} 0 0 1 ${kx + sw} ${slotTopY + sw} ` +
+                    `L ${kx + sw} ${khY - dx} ` +
+                    `A ${R} ${R} 0 1 1 ${kx - sw} ${khY - dx} Z`;
+          mountCutPaths += `  <path class="str2" d="${d}" />\n`;
+          mountMasks.push({
+            minX: kx - R - 60,
+            maxX: kx + R + 60,
+            minY: slotTopY - 60,
+            maxY: khY + R + 60
+          });
+        });
+      } else if (mountType === 'easel') {
+        // Two 3mm-slotted triangular easel feet placed cleanly below the frame
+        const footW = 1440; // 1.5"
+        const footH = 960;  // 1.0"
+        const slotW = 118;  // ~3.1mm kerf-friendly slot
+        const slotD = 420;
+        const baseY = OUTER_Y + OUTER_H + 220;
+        const footXs = [OUTER_X + OUTER_W * 0.28 - footW / 2, OUTER_X + OUTER_W * 0.72 - footW / 2];
+        footXs.forEach(fx => {
+          const sx = fx + footW * 0.36;
+          const d = `M ${fx} ${baseY + footH} ` +
+                    `L ${fx + footW} ${baseY + footH} ` +
+                    `L ${fx + footW - 160} ${baseY + 120} ` +
+                    `Q ${fx + footW - 220} ${baseY} ${fx + footW - 340} ${baseY} ` +
+                    `L ${sx + slotW} ${baseY} ` +
+                    `L ${sx + slotW} ${baseY + slotD} ` +
+                    `L ${sx} ${baseY + slotD} ` +
+                    `L ${sx} ${baseY} ` +
+                    `L ${fx + 140} ${baseY} ` +
+                    `Q ${fx} ${baseY} ${fx} ${baseY + 140} Z`;
+          mountCutPaths += `  <path class="str2" d="${d}" />\n`;
+        });
+      }
       const showQR = document.getElementById('chkShowQR').checked;
       const showStats = document.getElementById('chkShowStats').checked;
 
@@ -1492,7 +1547,7 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
       let headerShift = (scaledNameWidth - wYear) / 2;
       let headerCenterX = cx + headerShift;
       
-      let headerMasks = [];
+      let headerMasks = [...mountMasks];
       let textHug = 24;
         
       let pfReadM = measureExact("READING", 300);
@@ -1627,7 +1682,8 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
       
       let clipPathD = `${offsetPath} ${innerOffsetPath}`;
       
-      const svg = `<svg width="100%" height="80vh" style="background:#f0f0f0;" viewBox="${OUTER_X-500} ${OUTER_Y-500} ${OUTER_W+1000} ${OUTER_H+1000}" xmlns="http://www.w3.org/2000/svg">
+      const svgViewH = OUTER_H + (mountType === 'easel' ? 1800 : 1000);
+      const svg = `<svg width="100%" height="80vh" style="background:#f0f0f0;" viewBox="${OUTER_X-500} ${OUTER_Y-500} ${OUTER_W+1000} ${svgViewH}" xmlns="http://www.w3.org/2000/svg">
         <defs>
            <clipPath id="doodle-mask" clipPathUnits="userSpaceOnUse">
               <path d="${clipPathD}" clip-rule="evenodd" />
@@ -1644,6 +1700,7 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
           <path class="str2" d="${outerPath}" />
           <!-- Inner Diorama Window Cutout -->
           <path class="str2" d="${innerPath}" />
+          ${mountCutPaths}
         </g>
 
         <g id="layer-offset-borders">
