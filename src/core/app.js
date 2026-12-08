@@ -3456,14 +3456,22 @@ async recordMilestones() {
     const dot = document.getElementById('communityBellDot');
     if (dot) dot.style.display = 'none';
 
+    const parseTs = (v) => {
+      if (!v) return 0;
+      const s = String(v).trim();
+      const iso = (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/[Z+-]\d{0,4}:?\d{0,2}$/i.test(s)) ? s.replace(' ', 'T') + 'Z' : s;
+      const t = new Date(iso).getTime();
+      return isNaN(t) ? 0 : t;
+    };
+
     try {
       const now = Date.now();
       const currentSeen = parseInt(localStorage.getItem('sl_community_lastseen') || '0', 10) || 0;
       let targetTimestamp = Math.max(now, currentSeen);
 
       if (newestSeenItem) {
-        const itemTime = new Date(newestSeenItem.created_at).getTime();
-        if (!isNaN(itemTime) && itemTime > targetTimestamp) {
+        const itemTime = parseTs(newestSeenItem.created_at);
+        if (itemTime > targetTimestamp) {
           targetTimestamp = itemTime;
         }
         if (newestSeenItem.id) {
@@ -3476,6 +3484,11 @@ async recordMilestones() {
         if (this._newestFeedTime && this._newestFeedTime > targetTimestamp) {
           targetTimestamp = this._newestFeedTime;
         }
+      } else if (typeof DB !== 'undefined' && DB && typeof DB.getSocialFeed === 'function') {
+        DB.getSocialFeed({ limit: 8 }).then(feed => {
+          const others = (feed || []).filter(a => a.user_id !== this.userId);
+          if (others.length) this.markCommunityNotificationsSeen(others[0]);
+        }).catch(() => {});
       }
 
       localStorage.setItem('sl_community_lastseen', String(targetTimestamp));

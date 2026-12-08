@@ -3522,7 +3522,11 @@ ${!isMember ? `
       }
 
       const newestItem = others[0];
-      const newestTime = new Date(newestItem.created_at).getTime();
+      const rawCreated = String(newestItem.created_at || '').trim();
+      const isoCreated = (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(rawCreated) && !/[Z+-]\d{0,4}:?\d{0,2}$/i.test(rawCreated))
+        ? rawCreated.replace(' ', 'T') + 'Z'
+        : rawCreated;
+      const newestTime = new Date(isoCreated).getTime();
       this._newestFeedId = newestItem.id;
       this._newestFeedTime = isNaN(newestTime) ? 0 : newestTime;
 
