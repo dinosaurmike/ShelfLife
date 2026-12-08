@@ -1584,8 +1584,18 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
           prefix += word + " ";
       }
         
-        // --- ADD FLOURISHES ---
+        // --- ADD CLOSED CALLIGRAPHIC FLOURISHES (100% closed paths for LightBurn Fill) ---
         let headerFlourishes = "";
+        const buildClosedFlourish = (x1, x2, y) => {
+          const w = x2 - x1;
+          const halfThick = 14;
+          const c1x = x1 + w * 0.3;
+          const c2x = x2 - w * 0.3;
+          const d = `M ${x1},${y} ` +
+                    `C ${c1x},${y - 150 - halfThick} ${c2x},${y + 150 - halfThick} ${x2},${y} ` +
+                    `C ${c2x},${y + 150 + halfThick} ${c1x},${y - 150 + halfThick} ${x1},${y} Z`;
+          return `<path d="${d}" fill="none" stroke="rgb(0,255,0)" stroke-width="1" vector-effect="non-scaling-stroke"/>\n`;
+        };
         
         let tildeStartX = INNER_X + 200;
         let tildeEndX = startNameX - 200;
@@ -1593,7 +1603,7 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
         let tildeW = tildeEndX - tildeStartX;
         
         if (tildeW > 200) {
-            headerFlourishes += `<path d="M ${tildeStartX},${tildeY} C ${tildeStartX + tildeW*0.3},${tildeY - 150} ${tildeEndX - tildeW*0.3},${tildeY + 150} ${tildeEndX},${tildeY}" fill="none" stroke="rgb(0,255,0)" stroke-width="1" vector-effect="non-scaling-stroke"/>\n`;
+            headerFlourishes += buildClosedFlourish(tildeStartX, tildeEndX, tildeY);
             headerFlourishes += `<polygon points="${tildeStartX-20},${tildeY} ${tildeStartX},${tildeY-20} ${tildeStartX+20},${tildeY} ${tildeStartX},${tildeY+20}" fill="none" stroke="rgb(0,255,0)" stroke-width="1" vector-effect="non-scaling-stroke"/>\n`;
             headerFlourishes += `<polygon points="${tildeEndX-20},${tildeY} ${tildeEndX},${tildeY-20} ${tildeEndX+20},${tildeY} ${tildeEndX},${tildeY+20}" fill="none" stroke="rgb(0,255,0)" stroke-width="1" vector-effect="non-scaling-stroke"/>\n`;
             
@@ -1607,7 +1617,7 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
         let rightW = rightEndX - rightStartX;
         
         if (rightW > 200) {
-            headerFlourishes += `<path d="M ${rightStartX},${tildeY} C ${rightStartX + rightW*0.3},${tildeY - 150} ${rightEndX - rightW*0.3},${tildeY + 150} ${rightEndX},${tildeY}" fill="none" stroke="rgb(0,255,0)" stroke-width="1" vector-effect="non-scaling-stroke"/>\n`;
+            headerFlourishes += buildClosedFlourish(rightStartX, rightEndX, tildeY);
             headerFlourishes += `<polygon points="${rightStartX-20},${tildeY} ${rightStartX},${tildeY-20} ${rightStartX+20},${tildeY} ${rightStartX},${tildeY+20}" fill="none" stroke="rgb(0,255,0)" stroke-width="1" vector-effect="non-scaling-stroke"/>\n`;
             headerFlourishes += `<polygon points="${rightEndX-20},${tildeY} ${rightEndX},${tildeY-20} ${rightEndX+20},${tildeY} ${rightEndX},${tildeY+20}" fill="none" stroke="rgb(0,255,0)" stroke-width="1" vector-effect="non-scaling-stroke"/>\n`;
             
