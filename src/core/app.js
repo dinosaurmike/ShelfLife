@@ -469,14 +469,7 @@ export const App = {
     if (!brandEl) return;
 
     brandEl.textContent = 'Shelf Life';
-    if (this.isReadOnly && !this.isDemoMode) {
-      const sharedName = this.ownerDisplayName || this.displayName || '';
-      document.title = sharedName ? `Shelf Life • ${sharedName}'s Shelf` : 'Shelf Life';
-    } else if (this.displayName) {
-      document.title = `Shelf Life • ${this.displayName}`;
-    } else {
-      document.title = 'Shelf Life';
-    }
+    document.title = 'ShelfLife';
   },
 
   // 3. Core Lifecycles
