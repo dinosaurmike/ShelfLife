@@ -1897,7 +1897,7 @@ bookElements += `  <g transform="translate(${currX - b.w / 2}, ${BASELINE_Y - b.
             Array.from(parent.children).forEach(el => {
                 const tag = el.tagName ? el.tagName.toLowerCase() : '';
                 if (!['path', 'polygon', 'polyline', 'rect', 'circle'].includes(tag)) return;
-                const sig = tag + '|' + (el.getAttribute('class') || '') + '|' + (el.getAttribute('d') || el.getAttribute('points') || `${el.getAttribute('x')},${el.getAttribute('y')},${el.getAttribute('width')},${el.getAttribute('height')}`);
+                const sig = tag + '|' + (el.getAttribute('class') || '') + '|' + (el.getAttribute('transform') || '') + '|' + (el.getAttribute('d') || el.getAttribute('points') || `${el.getAttribute('x')},${el.getAttribute('y')},${el.getAttribute('width')},${el.getAttribute('height')}`);
                 if (seen.has(sig)) el.remove();
                 else seen.add(sig);
             });
